@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Cloud backup policy (audit finding: allowBackup had no rules).
+  MAlarm keeps all data locally in SharedPreferences. Custom ringtone URIs carry persistable
+  read grants tied to this device's user, so restoring them on another device yields alarms
+  whose ringtones can never play. Until manual export/import lands (Phase 2), automatic cloud
+  backup of app data is disabled entirely to keep restores predictable.
+-->
+<full-backup-content>
+    <exclude domain="sharedpref" path="." />
+</full-backup-content>

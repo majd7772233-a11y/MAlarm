@@ -1,0 +1,32 @@
+# Build output and caches
+.gradle/
+.kotlin/
+build/
+app/build/
+*/build/
+local.properties
+
+# Crash / JVM replay logs and temporary files
+replay_pid*.log
+*.log
+*.tmp
+*.bak
+
+# Local QA captures and generated production records
+replica/
+production/
+
+# IDE / OS files
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Local signing material must never enter the repository
+../Resource/
+*.jks
+*.keystore
+signing.properties
+
+# Built release artifacts (rebuilt from source)
+dist/
