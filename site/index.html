@@ -1,0 +1,2298 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MAlarm — المنبه الذكي | استيقظ بذكاء كل صباح</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    :root {
+      --bg-start: #24114F;
+      --bg-mid: #120D2B;
+      --bg-end: #07060F;
+      --glow: #6D3BE8;
+      --card: rgba(255, 255, 255, 0.065);
+      --card-strong: rgba(255, 255, 255, 0.12);
+      --border: rgba(255, 255, 255, 0.15);
+      --text: #FFFFFF;
+      --text-muted: #B8C2DC;
+      --accent: #5AA2F5;
+      --accent-soft: rgba(90, 162, 245, 0.2);
+      --on-accent: #06101F;
+      --points: #FFD21E;
+      --danger: #FF6B6B;
+      --success: #58D68D;
+      --warning: #FFB74D;
+    }
+
+    body.light-mode {
+      --bg-start: #F8F6FF;
+      --bg-mid: #F0ECFF;
+      --bg-end: #FFFFFF;
+      --glow: #C8B6FF;
+      --card: rgba(255, 255, 255, 0.88);
+      --card-strong: #F3EFFF;
+      --border: #DED5F5;
+      --text: #1A1438;
+      --text-muted: #5E587A;
+      --accent: #286BBB;
+      --accent-soft: rgba(40, 107, 187, 0.12);
+      --on-accent: #FFFFFF;
+      --points: #9B7100;
+      --danger: #C62828;
+      --success: #1B7F4D;
+      --warning: #945B00;
+    }
+
+    * { box-sizing: border-box; scroll-behavior: smooth; }
+
+    body {
+      margin: 0;
+      font-family: "Tajawal", "Cairo", "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+      color: var(--text);
+      background: linear-gradient(160deg, var(--bg-start) 0%, var(--bg-mid) 45%, var(--bg-end) 100%);
+      min-height: 100vh;
+      overflow-x: hidden;
+      transition: background 0.5s ease, color 0.3s ease;
+    }
+
+    #scroll-progress {
+      position: fixed;
+      top: 0;
+      right: 0;
+      height: 3px;
+      width: 0%;
+      z-index: 90;
+      background: linear-gradient(90deg, #5AA2F5, #6D3BE8, #FFD21E, #58D68D);
+      box-shadow: 0 0 12px rgba(90, 162, 245, 0.8);
+      transition: width 0.08s linear;
+    }
+
+    #webgl-bg {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 0;
+      pointer-events: auto;
+      cursor: grab;
+    }
+    #webgl-bg:active { cursor: grabbing; }
+
+    #confetti-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 120;
+      pointer-events: none;
+    }
+
+    .content-layer {
+      position: relative;
+      z-index: 2;
+      pointer-events: none;
+    }
+    .content-layer a,
+    .content-layer button,
+    .content-layer input,
+    .content-layer select,
+    .content-layer label,
+    .content-layer .glass,
+    .content-layer .glass-static,
+    .content-layer details {
+      pointer-events: auto;
+    }
+
+    .glass {
+      background: var(--card);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      transition: transform 0.28s cubic-bezier(.22,1,.36,1), border-color 0.28s ease, background 0.28s ease, box-shadow 0.28s ease;
+    }
+    .glass:hover {
+      border-color: rgba(90, 162, 245, 0.5);
+      background: var(--card-strong);
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.22);
+    }
+
+    .glass-static {
+      background: var(--card);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+    }
+
+    .nav-blur {
+      background: rgba(14, 10, 34, 0.72);
+      border-bottom: 1px solid var(--border);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+    }
+    body.light-mode .nav-blur { background: rgba(255, 255, 255, 0.85); }
+
+    .glow-text {
+      background: linear-gradient(120deg, #FFFFFF 8%, var(--accent) 52%, var(--points) 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+    body.light-mode .glow-text {
+      background: linear-gradient(120deg, #1A1438 0%, #286BBB 55%, #6D3BE8 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent) 0%, #6D3BE8 100%);
+      color: #FFFFFF;
+      box-shadow: 0 10px 28px rgba(90, 162, 245, 0.3);
+      transition: transform 0.22s ease, box-shadow 0.22s ease;
+    }
+    .btn-primary:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 16px 38px rgba(109, 59, 232, 0.48);
+    }
+
+    .pill-active {
+      background: var(--accent) !important;
+      color: var(--on-accent) !important;
+      border-color: var(--accent) !important;
+      box-shadow: 0 4px 18px rgba(90, 162, 245, 0.4);
+    }
+
+    /* Scroll Reveal Animations */
+    .reveal {
+      opacity: 0;
+      transform: translateY(34px) scale(0.985);
+      transition: opacity 0.8s cubic-bezier(.22,1,.36,1), transform 0.8s cubic-bezier(.22,1,.36,1);
+    }
+    .reveal.from-left { transform: translateX(-34px); }
+    .reveal.from-right { transform: translateX(34px); }
+    .reveal.visible { opacity: 1; transform: translate(0, 0) scale(1); }
+
+    @keyframes floatSlow {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-10px); }
+    }
+    @keyframes ringShake {
+      0%, 100% { transform: rotate(0deg); }
+      20% { transform: rotate(-4deg); }
+      40% { transform: rotate(4deg); }
+      60% { transform: rotate(-3deg); }
+      80% { transform: rotate(3deg); }
+    }
+    .float-slow { animation: floatSlow 5.5s ease-in-out infinite; }
+    .shake-now { animation: ringShake 0.45s ease-in-out infinite; }
+
+    .muted { color: var(--text-muted); }
+    .accent { color: var(--accent); }
+    .gold { color: var(--points); }
+    .ok { color: var(--success); }
+    .warn { color: var(--warning); }
+    .err { color: var(--danger); }
+
+    .tab-btn { white-space: nowrap; }
+    .hold-circle-btn { user-select: none; -webkit-user-select: none; touch-action: none; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    .pattern-dot {
+      width: 56px; height: 56px;
+      border-radius: 999px;
+      border: 2px solid rgba(255,255,255,0.22);
+      background: rgba(255,255,255,0.06);
+      transition: all 0.2s ease;
+    }
+    .pattern-dot.lit {
+      background: #FFD21E;
+      border-color: #FFD21E;
+      box-shadow: 0 0 22px rgba(255,210,30,0.85);
+      transform: scale(1.1);
+    }
+    .pattern-dot.picked {
+      background: #5AA2F5;
+      border-color: #5AA2F5;
+      box-shadow: 0 0 20px rgba(90,162,245,0.8);
+    }
+
+    /* Smooth single-open FAQ Accordion */
+    .faq-item .faq-body {
+      max-height: 0;
+      opacity: 0;
+      overflow: hidden;
+      transition: max-height 0.42s cubic-bezier(.22,1,.36,1), opacity 0.32s ease, margin-top 0.32s ease;
+      margin-top: 0;
+    }
+    .faq-item.open .faq-body {
+      opacity: 1;
+      margin-top: 0.75rem;
+    }
+    .faq-item .faq-arrow { transition: transform 0.35s cubic-bezier(.22,1,.36,1); }
+    .faq-item.open .faq-arrow { transform: rotate(180deg); }
+    .faq-item.open { border-color: rgba(90, 162, 245, 0.45); }
+
+    /* Interactive Cursor Spotlight on Glass Cards */
+    .glass, .glass-static {
+      position: relative;
+      overflow: hidden;
+    }
+    .glass::before, .glass-static::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background: radial-gradient(360px circle at var(--cx, 50%) var(--cy, 50%), rgba(90, 162, 245, 0.12), transparent 60%);
+      opacity: 0;
+      transition: opacity 0.35s ease;
+    }
+    .glass:hover::before { opacity: 1; }
+
+    /* Mobile Drawer Animation */
+    #mobile-menu {
+      max-height: 0;
+      opacity: 0;
+      overflow: hidden;
+      transition: max-height 0.38s cubic-bezier(.22,1,.36,1), opacity 0.28s ease;
+    }
+    #mobile-menu.open {
+      max-height: 420px;
+      opacity: 1;
+    }
+
+    /* Subtle Pulse Glow on Primary CTAs */
+    @keyframes softPulseGlow {
+      0%, 100% { box-shadow: 0 10px 28px rgba(90, 162, 245, 0.3); }
+      50% { box-shadow: 0 14px 40px rgba(109, 59, 232, 0.58); }
+    }
+    .cta-glow { animation: softPulseGlow 3.2s ease-in-out infinite; }
+
+    @keyframes statPop {
+      0% { transform: scale(0.92); opacity: 0.6; }
+      60% { transform: scale(1.06); }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .reveal.visible .stat-pop { animation: statPop 0.65s cubic-bezier(.22,1,.36,1) both; }
+
+    /* Mobile Touch Targets & Overflow Safety */
+    @media (max-width: 640px) {
+      .glass, .glass-static { backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+      button, a.btn-primary { min-height: 42px; }
+      .mega-wordmark { font-size: clamp(3.4rem, 19vw, 6.5rem); }
+    }
+
+    /* Massive Interactive Footer Wordmark */
+    .mega-wordmark {
+      font-size: clamp(4.2rem, 16vw, 13.5rem);
+      line-height: 0.88;
+      font-weight: 900;
+      letter-spacing: -0.04em;
+      user-select: none;
+      background: radial-gradient(circle at var(--mx, 50%) var(--my, 50%), #FFD21E 0%, #5AA2F5 36%, #6D3BE8 70%, rgba(255,255,255,0.12) 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      transition: filter 0.35s ease, transform 0.35s cubic-bezier(.22,1,.36,1);
+      filter: drop-shadow(0 12px 40px rgba(109,59,232,0.35));
+    }
+    .mega-wordmark:hover {
+      transform: scale(1.02);
+      filter: drop-shadow(0 18px 60px rgba(90,162,245,0.55));
+    }
+
+    /* Modal Lock-Screen Simulator */
+    #ring-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: radial-gradient(circle at center, rgba(36,17,79,0.97) 0%, rgba(7,6,15,0.99) 100%);
+      backdrop-filter: blur(24px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 1rem;
+    }
+    #ring-modal.open { display: flex; }
+  </style>
+</head>
+<body>
+  <div id="scroll-progress"></div>
+  <!-- Interactive Photorealistic 3D WebGL Clock -->
+  <canvas id="webgl-bg"></canvas>
+  <!-- Celebration Confetti Layer -->
+  <canvas id="confetti-canvas"></canvas>
+
+  <div class="content-layer">
+    <!-- Sticky Header -->
+    <header class="sticky top-0 z-40 nav-blur">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+        <a href="#hero" class="flex items-center gap-2.5 shrink-0">
+          <div class="w-10 h-10 rounded-xl overflow-hidden shadow-lg shrink-0" style="box-shadow:0 0 22px rgba(109,59,232,0.55);">
+            <svg viewBox="0 0 108 108" class="w-full h-full block" aria-label="MAlarm Icon">
+  <defs>
+    <linearGradient id="malarm-bg-nav" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#3B1C8C" />
+      <stop offset="55%" stop-color="#1B1240" />
+      <stop offset="100%" stop-color="#0A0820" />
+    </linearGradient>
+  </defs>
+  <rect width="108" height="108" rx="26" fill="url(#malarm-bg-nav)" />
+  <circle cx="54" cy="24" r="23" fill="#2F8CFF" fill-opacity="0.2" />
+  <circle cx="54" cy="54" r="7" fill="#FFD21E" />
+  <path d="M54,68 L54,46 M37,68 A17,17 0 0 1 71,68 Z" fill="none" stroke="#FFD21E" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />
+  <g transform="translate(24,24) scale(2.5)">
+    <path fill="#FFFFFF" d="M12,22c1.1,0 2,-0.9 2,-2h-4c0,1.1 0.9,2 2,2zM18,16v-5c0,-3.07 -1.63,-5.64 -4.5,-6.32L13.5,4c0,-0.83 -0.67,-1.5 -1.5,-1.5s-1.5,0.67 -1.5,1.5v0.68C7.64,5.36 6,7.92 6,11v5l-2,2v1h16v-1l-2,-2z" />
+    <path fill="#5AA2F5" d="M8.5,13.5h7v1.5h-7z" />
+  </g>
+</svg>
+          </div>
+          <div>
+            <div class="font-extrabold text-lg leading-none tracking-tight">MAlarm</div>
+            <div class="text-[11px] muted leading-tight" data-i18n="brand_sub">المنبه الذكي</div>
+          </div>
+        </a>
+
+        <nav class="hidden lg:flex items-center gap-5 text-sm font-semibold muted">
+          <a href="#features" class="hover:text-white transition" data-i18n="nav_features">المميزات</a>
+          <a href="#builder" class="hover:text-white transition" data-i18n="nav_builder">جرّب ضبط منبه</a>
+          <a href="#challenges" class="hover:text-white transition" data-i18n="nav_challenges">التحديات (14)</a>
+          <a href="#tools" class="hover:text-white transition" data-i18n="nav_tools">الأدوات</a>
+          <a href="#whatsnew" class="hover:text-white transition" data-i18n="nav_new">الجديد</a>
+          <a href="#progress" class="hover:text-white transition" data-i18n="nav_progress">الإنجازات</a>
+          <a href="#download" class="hover:text-white transition gold font-bold" data-i18n="nav_download">تحميل APK</a>
+          <a href="#faq" class="hover:text-white transition" data-i18n="nav_faq">الأسئلة</a>
+        </nav>
+
+        <div class="flex items-center gap-2 shrink-0">
+          <button id="lang-toggle" type="button" class="px-3 py-1.5 rounded-xl glass text-xs font-bold hover:scale-105 transition">EN</button>
+          <button id="theme-toggle" type="button" title="تغيير المظهر" class="w-9 h-9 rounded-xl glass flex items-center justify-center hover:scale-105 transition"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg></button>
+          <button id="mobile-menu-btn" type="button" aria-label="القائمة" class="lg:hidden w-9 h-9 rounded-xl glass flex items-center justify-center hover:scale-105 transition"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5 shrink-0" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg></button>
+        </div>
+      </div>
+      <!-- Collapsible Mobile Menu Drawer -->
+      <div id="mobile-menu" class="lg:hidden border-t border-white/10">
+        <div class="max-w-7xl mx-auto px-4 py-3 grid grid-cols-2 gap-2 text-xs font-bold">
+          <a href="#features" class="mobile-nav-link glass rounded-xl px-3 py-2.5 text-center" data-i18n="nav_features">المميزات</a>
+          <a href="#builder" class="mobile-nav-link glass rounded-xl px-3 py-2.5 text-center" data-i18n="nav_builder">جرّب ضبط منبه</a>
+          <a href="#challenges" class="mobile-nav-link glass rounded-xl px-3 py-2.5 text-center" data-i18n="nav_challenges">التحديات (14)</a>
+          <a href="#tools" class="mobile-nav-link glass rounded-xl px-3 py-2.5 text-center" data-i18n="nav_tools">الأدوات</a>
+          <a href="#whatsnew" class="mobile-nav-link glass rounded-xl px-3 py-2.5 text-center" data-i18n="nav_new">الجديد</a>
+          <a href="#progress" class="mobile-nav-link glass rounded-xl px-3 py-2.5 text-center" data-i18n="nav_progress">الإنجازات</a>
+          <a href="#faq" class="mobile-nav-link glass rounded-xl px-3 py-2.5 text-center" data-i18n="nav_faq">الأسئلة</a>
+          <a href="#download" class="mobile-nav-link btn-primary rounded-xl px-3 py-2.5 text-center flex items-center justify-center gap-1.5"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg><span>تحميل APK</span></a>
+        </div>
+      </div>
+    </header>
+
+    <!-- HERO SECTION -->
+    <section id="hero" class="max-w-7xl mx-auto px-4 sm:px-6 pt-10 pb-16 md:pt-16 md:pb-24 min-h-[88vh] flex items-center">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center w-full">
+        <div class="lg:col-span-6 space-y-6 reveal visible">
+          <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full glass-static text-xs font-bold">
+            <span class="w-2 h-2 rounded-full" style="background:#58D68D; box-shadow:0 0 8px #58D68D;"></span>
+            <span data-i18n="hero_badge">تطبيق المنبه الذكي الأول لاستيقاظ بلا غفوات</span>
+          </div>
+
+          <h1 class="text-4xl sm:text-5xl lg:text-6xl font-black leading-tight tracking-tight">
+            <span data-i18n="hero_t1">وداعًا للغفوة المتكررة..</span>
+            <span class="glow-text block mt-1" data-i18n="hero_t2">استيقظ بذكاء مع MAlarm</span>
+          </h1>
+
+          <p class="text-base sm:text-lg muted max-w-xl leading-relaxed" data-i18n="hero_desc">
+            المنبه الذي لا يكتفي بالرنين، بل يوقظ عقلك وجسمك بلطف عبر <strong class="text-white">14 تحديًا ممتعًا</strong>، وقوالب جاهزة بلمسة واحدة، وويدجت للشاشة الرئيسية، وحاسبة دورات النوم، ونظام نقاط وإنجازات يحوّل صباحك إلى عادة تحبها.
+          </p>
+
+          <div class="flex flex-wrap gap-3 pt-1">
+            <a href="#download" class="btn-primary cta-glow px-5 sm:px-6 py-3 rounded-2xl font-bold text-sm inline-flex items-center justify-center gap-2 flex-1 sm:flex-none">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg><span data-i18n="cta_download">تحميل التطبيق (APK)</span>
+            </a>
+            <a href="#builder" class="glass px-5 py-3 rounded-2xl font-bold text-sm inline-flex items-center justify-center gap-2 flex-1 sm:flex-none">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M5 3 2 6M22 6l-3-3M6.38 18.7 4 21M17.64 18.67 20 21"/></svg><span data-i18n="cta_build">اضبط منبهك</span>
+            </a>
+            <a href="#challenges" class="glass px-5 py-3 rounded-2xl font-bold text-sm inline-flex items-center justify-center gap-2 flex-1 sm:flex-none">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><line x1="6" y1="12" x2="10" y2="12"/><line x1="8" y1="10" x2="8" y2="14"/><line x1="15" y1="13" x2="15.01" y2="13"/><line x1="18" y1="11" x2="18.01" y2="11"/><rect width="20" height="12" x="2" y="6" rx="2"/></svg><span data-i18n="cta_try">التحديات</span>
+            </a>
+            <button id="hero-ring-demo" type="button" class="glass px-5 py-3 rounded-2xl font-bold text-sm inline-flex items-center justify-center gap-2 gold flex-1 sm:flex-none">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span data-i18n="cta_ring">اختبر الرنين</span>
+            </button>
+          </div>
+
+          <!-- Key App Highlights -->
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-4">
+            <div class="glass-static rounded-2xl p-3.5 text-center">
+              <div class="text-2xl sm:text-3xl font-black accent stat-pop">14</div>
+              <div class="text-xs muted mt-0.5" data-i18n="st_ch">تحدي إيقاظ</div>
+            </div>
+            <div class="glass-static rounded-2xl p-3.5 text-center">
+              <div class="text-2xl sm:text-3xl font-black gold stat-pop">14</div>
+              <div class="text-xs muted mt-0.5" data-i18n="st_aw">إنجازًا ووسامًا</div>
+            </div>
+            <div class="glass-static rounded-2xl p-3.5 text-center">
+              <div class="text-2xl sm:text-3xl font-black ok stat-pop">10</div>
+              <div class="text-xs muted mt-0.5" data-i18n="st_lv">مستويات تحفيز</div>
+            </div>
+            <div class="glass-static rounded-2xl p-3.5 text-center">
+              <div class="text-2xl sm:text-3xl font-black stat-pop" style="color:#C084FC;">100%</div>
+              <div class="text-xs muted mt-0.5" data-i18n="st_off">خصوصية تامة</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Clock Interactive Control Pill (Right/Left depending on RTL) -->
+        <div class="lg:col-span-6 flex flex-col items-center lg:items-end justify-end min-h-[300px] lg:min-h-[420px]">
+          <div class="glass-static rounded-3xl p-4 w-full max-w-sm float-slow mt-auto">
+            <div class="flex items-center justify-between text-xs mb-3">
+              <span class="font-bold flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+                <span data-i18n="clock_ctrl_title">تفاعل مع الساعة ثلاثية الأبعاد</span>
+              </span>
+              <span id="live-clock-badge" class="font-mono font-bold accent">--:--:--</span>
+            </div>
+
+            <p class="text-[11px] muted mb-3" data-i18n="clock_ctrl_hint">
+              اسحب الساعة لتدويرها بحرية من كل الزوايا، أو اضغط عليها لتسمع رنينها وتشاهد موجات الضوء!
+            </p>
+
+            <div class="flex flex-wrap gap-1.5 mb-3">
+              <button data-dial="classic" class="dial-btn flex-1 py-1.5 px-2.5 rounded-xl glass text-[11px] font-bold pill-active" data-i18n="dial_classic">كلاسيكي فخم</button>
+              <button data-dial="neon" class="dial-btn flex-1 py-1.5 px-2.5 rounded-xl glass text-[11px] font-bold" data-i18n="dial_neon">نيون عصري</button>
+              <button data-dial="gold" class="dial-btn flex-1 py-1.5 px-2.5 rounded-xl glass text-[11px] font-bold" data-i18n="dial_gold">ذهبي ليلي</button>
+            </div>
+
+            <button id="ring-clock-btn" type="button" class="w-full btn-primary py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-2">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span data-i18n="clock_ring_btn">دق جرس الساعة الآن</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- WHY MALARM / FEATURES -->
+    <section id="features" class="max-w-7xl mx-auto px-4 sm:px-6 py-16">
+      <div class="text-center max-w-3xl mx-auto mb-12 reveal">
+        <div class="text-xs font-extrabold uppercase tracking-widest accent mb-2" data-i18n="feat_kicker">لماذا سيحب يومك تطبيق MAlarm؟</div>
+        <h2 class="text-3xl sm:text-4xl font-black mb-3" data-i18n="feat_title">مصمم خصيصًا لمن ينامون بعمق ويريدون بداية صباح مختلفة</h2>
+        <p class="muted text-sm sm:text-base" data-i18n="feat_desc">
+          جمعنا لك كل ما تحتاجه في تطبيق واحد أنيق وسريع ومريح للعين: منبهات ذكية، أدوات تنظيم الوقت، إحصائيات واضحة، وتحفيز يومي مستمر.
+        </p>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+        <div class="glass rounded-3xl p-6 reveal">
+          <div class="w-12 h-12 rounded-2xl flex items-center justify-center accent mb-4" style="background:rgba(90,162,245,0.2);"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-6 h-6 shrink-0" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M5 3 2 6M22 6l-3-3M6.38 18.7 4 21M17.64 18.67 20 21"/></svg></div>
+          <h3 class="font-extrabold text-lg mb-2" data-i18n="f1_t">ضبط مرن ومنبهات سريعة</h3>
+          <p class="text-sm muted leading-relaxed" data-i18n="f1_d">
+            اختر أيام التكرار التي تناسبك، كرّر أي منبه بلمسة، تخطَّ الرنة القادمة فقط عند الإجازة، أو أنشئ منبهًا سريعًا لقيلولتك بضغطة مطولة على زر الإضافة.
+          </p>
+        </div>
+
+        <div class="glass rounded-3xl p-6 reveal">
+          <div class="w-12 h-12 rounded-2xl flex items-center justify-center text-violet-300 mb-4" style="background:rgba(109,59,232,0.25);"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-6 h-6 shrink-0" aria-hidden="true"><path d="M12 2H2v10l9.29 9.29c.94.94 2.48.94 3.42 0l6.58-6.58c.94-.94.94-2.48 0-3.42L12 2Z"/><path d="M7 7h.01"/></svg></div>
+          <h3 class="font-extrabold text-lg mb-2" data-i18n="f2_t">7 تصنيفات ترتّب يومك</h3>
+          <p class="text-sm muted leading-relaxed" data-i18n="f2_d">
+            ميّز منبهاتك بين: عام، عمل، دراسة، رياضة، صلاة، صحة، ونوم — مع نغمة مخصصة لكل منبه ومعاينة فورية للصوت قبل النوم.
+          </p>
+        </div>
+
+        <div class="glass rounded-3xl p-6 reveal">
+          <div class="w-12 h-12 rounded-2xl flex items-center justify-center err mb-4" style="background:rgba(255,107,107,0.2);"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-6 h-6 shrink-0" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></div>
+          <h3 class="font-extrabold text-lg mb-2" data-i18n="f3_t">لا يمكن إسكاته إلا بالاستيقاظ</h3>
+          <p class="text-sm muted leading-relaxed" data-i18n="f3_d">
+            يظهر المنبه مباشرة فوق شاشة القفل حتى في وضع عدم الإزعاج، ولا ينفع زر الرجوع أو إغلاق الشاشة — لن يصمت إلا بعد إتمام التحدي أو اختيار غفوة قصيرة.
+          </p>
+        </div>
+
+        <div class="glass rounded-3xl p-6 reveal">
+          <div class="w-12 h-12 rounded-2xl flex items-center justify-center ok mb-4" style="background:rgba(88,214,141,0.2);"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-6 h-6 shrink-0" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg></div>
+          <h3 class="font-extrabold text-lg mb-2" data-i18n="f4_t">منبه لا يخذلك أبدًا</h3>
+          <p class="text-sm muted leading-relaxed" data-i18n="f4_d">
+            حتى لو أعدت تشغيل هاتفك، أو تغيّرت منطقتك الزمنية أثناء السفر، أو تم تحديث التطبيق، يعود كل منبه للعمل في موعده الدقيق تلقائيًا.
+          </p>
+        </div>
+
+        <div class="glass rounded-3xl p-6 reveal">
+          <div class="w-12 h-12 rounded-2xl flex items-center justify-center gold mb-4" style="background:rgba(255,210,30,0.18);"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-6 h-6 shrink-0" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg></div>
+          <h3 class="font-extrabold text-lg mb-2" data-i18n="f5_t">مقاسك الخاص ولغتك المفضلة</h3>
+          <p class="text-sm muted leading-relaxed" data-i18n="f5_d">
+            بدّل بين العربية والإنجليزية في لحظة، واختر المظهر الداكن المريح لليل أو الفاتح أو مظهر جهازك، وتحكم بحجم خط التطبيق ونظام 12 أو 24 ساعة بحرية.
+          </p>
+        </div>
+
+        <div class="glass rounded-3xl p-6 reveal">
+          <div class="w-12 h-12 rounded-2xl flex items-center justify-center warn mb-4" style="background:rgba(255,183,77,0.2);"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-6 h-6 shrink-0" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg></div>
+          <h3 class="font-extrabold text-lg mb-2" data-i18n="f6_t">خصوصية 100% بدون إنترنت</h3>
+          <p class="text-sm muted leading-relaxed" data-i18n="f6_d">
+            كل منبهاتك ونقاطك وإحصائياتك تبقى على هاتفك وحدك. لا يحتاج التطبيق إلى اتصال بالإنترنت ولا يرسل أي بيانات لأي جهة خارجية.
+          </p>
+        </div>
+      </div>
+
+      <!-- 4-Step User Journey -->
+      <div class="mt-14 glass-static rounded-3xl p-6 sm:p-8 reveal">
+        <h3 class="text-xl sm:text-2xl font-black text-center mb-8" data-i18n="journey_title">رحلتك الصباحية في 4 خطوات بسيطة</h3>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+          <div class="glass rounded-2xl p-5 text-center">
+            <div class="w-10 h-10 mx-auto rounded-full flex items-center justify-center font-black mb-3" style="background:rgba(90,162,245,0.22); color:var(--accent);">1</div>
+            <h4 class="font-extrabold text-sm mb-1.5" data-i18n="j1_t">اضبط منبهك بلمسة</h4>
+            <p class="text-xs muted leading-relaxed" data-i18n="j1_d">اختر الوقت، التصنيف، والتحدي المفضل ومستوى صعوبته.</p>
+          </div>
+          <div class="glass rounded-2xl p-5 text-center">
+            <div class="w-10 h-10 mx-auto rounded-full flex items-center justify-center font-black mb-3" style="background:rgba(109,59,232,0.25); color:#D8B4FE;">2</div>
+            <h4 class="font-extrabold text-sm mb-1.5" data-i18n="j2_t">نم براحة بال</h4>
+            <p class="text-xs muted leading-relaxed" data-i18n="j2_d">استخدم حاسبة النوم لتحديد وقت نومك المثالي حسب الدورات الطبيعية.</p>
+          </div>
+          <div class="glass rounded-2xl p-5 text-center">
+            <div class="w-10 h-10 mx-auto rounded-full flex items-center justify-center font-black mb-3" style="background:rgba(255,210,30,0.2); color:var(--points);">3</div>
+            <h4 class="font-extrabold text-sm mb-1.5" data-i18n="j3_t">استيقظ وتحدَّ نفسك</h4>
+            <p class="text-xs muted leading-relaxed" data-i18n="j3_d">يرتفع الصوت تدريجيًا، ثم تحل التحدي لإيقاف الرنين بثقة ونشاط.</p>
+          </div>
+          <div class="glass rounded-2xl p-5 text-center">
+            <div class="w-10 h-10 mx-auto rounded-full flex items-center justify-center font-black mb-3" style="background:rgba(88,214,141,0.2); color:var(--success);">4</div>
+            <h4 class="font-extrabold text-sm mb-1.5" data-i18n="j4_t">اجمع النقاط وتقدّم</h4>
+            <p class="text-xs muted leading-relaxed" data-i18n="j4_d">اكسب مكافآت الاستيقاظ المبكر والسريع وحافظ على سلسلتك اليومية!</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- INTERACTIVE SMART ALARM BUILDER -->
+    <section id="builder" class="max-w-7xl mx-auto px-4 sm:px-6 py-16">
+      <div class="text-center max-w-3xl mx-auto mb-10 reveal">
+        <div class="text-xs font-extrabold uppercase tracking-widest accent mb-2" data-i18n="bld_kicker">تجربة عملية</div>
+        <h2 class="text-3xl sm:text-4xl font-black mb-3" data-i18n="bld_title">اصنع منبهك التجريبي واختبر رنينه!</h2>
+        <p class="muted text-sm sm:text-base" data-i18n="bld_desc">
+          تمامًا كما في التطبيق الحقيقي: خصص الوقت والتحدي والتصنيف، أضفه لقائمتك، ثم اضغط «اختبار الرنين» لترى شاشة الاستيقاظ الفعلية.
+        </p>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 reveal">
+        <div class="lg:col-span-5 glass-static rounded-3xl p-6 space-y-4">
+          <h3 class="font-extrabold text-lg flex items-center gap-2"><span class="accent"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5 shrink-0" aria-hidden="true"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3L12 3Z"/></svg></span>منبه جديد</h3>
+          <div class="grid grid-cols-2 gap-3">
+            <label class="text-xs muted font-bold">الوقت
+              <input id="b-time" type="time" value="06:30" class="block w-full mt-1 px-3 py-2.5 rounded-xl glass font-mono font-bold text-base bg-transparent outline-none focus:border-blue-400" />
+            </label>
+            <label class="text-xs muted font-bold">التصنيف
+              <select id="b-cat" class="block w-full mt-1 px-3 py-2.5 rounded-xl glass font-bold text-sm bg-slate-900 text-white outline-none">
+                <option value="صلاة">صلاة</option>
+                <option value="عمل">عمل</option>
+                <option value="دراسة">دراسة</option>
+                <option value="رياضة">رياضة</option>
+                <option value="صحة">صحة</option>
+                <option value="نوم">نوم</option>
+                <option value="عام">عام</option>
+              </select>
+            </label>
+          </div>
+
+          <label class="block text-xs muted font-bold">اسم المنبه
+            <input id="b-label" type="text" placeholder="مثال: الاستيقاظ للنادي" value="بداية صباح نشيط"
+                   class="block w-full mt-1 px-3.5 py-2.5 rounded-xl glass font-bold text-sm bg-transparent outline-none focus:border-blue-400" />
+          </label>
+
+          <label class="block text-xs muted font-bold">تحدي الإيقاظ
+            <select id="b-ch" class="block w-full mt-1 px-3 py-2.5 rounded-xl glass font-bold text-sm bg-slate-900 text-white outline-none">
+              <option value="MATH">عملية حسابية</option>
+              <option value="STROOP">تطابق الألوان</option>
+              <option value="HOLD">اضغط باستمرار</option>
+              <option value="RIDDLE">لغز</option>
+              <option value="MEMORY">ذاكرة الأرقام</option>
+              <option value="ODD">الرمز المختلف</option>
+              <option value="REVERSE">الكلمة المعكوسة</option>
+              <option value="TAP_COUNT">الضغط مرات محددة</option>
+              <option value="GUESS_NUMBER">تخمين الرقم السري</option>
+            </select>
+          </label>
+
+          <div class="flex flex-wrap gap-3 text-xs font-bold pt-1">
+            <label class="inline-flex items-center gap-2 cursor-pointer">
+              <input id="b-gradual" type="checkbox" checked class="accent-blue-500 w-4 h-4" />
+              <span>رنين تدريجي</span>
+            </label>
+            <label class="inline-flex items-center gap-2 cursor-pointer">
+              <input id="b-smartvib" type="checkbox" checked class="accent-emerald-500 w-4 h-4" />
+              <span>اهتزاز ذكي</span>
+            </label>
+          </div>
+
+          <button id="b-add" type="button" class="w-full btn-primary py-3 rounded-xl text-sm font-bold">+ إضافة إلى منبهاتي</button>
+        </div>
+
+        <div class="lg:col-span-7 glass-static rounded-3xl p-6">
+          <div class="flex items-center justify-between mb-4">
+            <h3 class="font-extrabold text-lg flex items-center gap-2"><span class="ok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5 shrink-0" aria-hidden="true"><rect width="8" height="4" x="8" y="2" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4M12 16h4M8 11h.01M8 16h.01"/></svg></span>منبهاتك النشطة</h3>
+            <span id="alarm-count-badge" class="text-xs px-3 py-1 rounded-full glass font-bold accent">2 منبهات</span>
+          </div>
+          <div id="alarm-list" class="space-y-3"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 12 CHALLENGES + EXPANDED PLAYABLE LAB -->
+    <section id="challenges" class="max-w-7xl mx-auto px-4 sm:px-6 py-16">
+      <div class="text-center max-w-3xl mx-auto mb-10 reveal">
+        <div class="text-xs font-extrabold uppercase tracking-widest gold mb-2" data-i18n="ch_kicker">مختبر التحديات</div>
+        <h2 class="text-3xl sm:text-4xl font-black mb-3" data-i18n="ch_title">14 طريقة ذكية تضمن استيقاظك — جرّب 12 منها هنا!</h2>
+        <p class="muted text-sm sm:text-base" data-i18n="ch_desc">
+          إذا أخطأت في الإجابة يتغير السؤال تلقائيًا بسؤال جديد حتى لا تعتاد على الحفظ العشوائي وأنت نائم.
+        </p>
+      </div>
+
+      <div class="glass-static rounded-3xl p-5 sm:p-8 mb-10 reveal">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 mb-6 border-b border-white/10">
+          <div class="flex gap-2 overflow-x-auto no-scrollbar pb-1" id="sim-tabs">
+            <button data-sim="MATH" class="tab-btn px-3.5 py-2 rounded-xl glass text-xs font-bold pill-active">حساب</button>
+            <button data-sim="STROOP" class="tab-btn px-3.5 py-2 rounded-xl glass text-xs font-bold">الألوان</button>
+            <button data-sim="HOLD" class="tab-btn px-3.5 py-2 rounded-xl glass text-xs font-bold">ضغط مستمر</button>
+            <button data-sim="ODD" class="tab-btn px-3.5 py-2 rounded-xl glass text-xs font-bold">المختلف</button>
+            <button data-sim="SORT" class="tab-btn px-3.5 py-2 rounded-xl glass text-xs font-bold">الترتيب</button>
+            <button data-sim="REVERSE" class="tab-btn px-3.5 py-2 rounded-xl glass text-xs font-bold">المعكوسة</button>
+            <button data-sim="MEMORY" class="tab-btn px-3.5 py-2 rounded-xl glass text-xs font-bold">الذاكرة</button>
+            <button data-sim="PATTERN" class="tab-btn px-3.5 py-2 rounded-xl glass text-xs font-bold">النمط</button>
+            <button data-sim="RIDDLE" class="tab-btn px-3.5 py-2 rounded-xl glass text-xs font-bold">لغز</button>
+            <button data-sim="TEXT" class="tab-btn px-3.5 py-2 rounded-xl glass text-xs font-bold">كتابة عبارة</button>
+            <button data-sim="TAP_COUNT" class="tab-btn px-3.5 py-2 rounded-xl glass text-xs font-bold">عدد الضغطات</button>
+            <button data-sim="GUESS_NUMBER" class="tab-btn px-3.5 py-2 rounded-xl glass text-xs font-bold">تخمين الرقم</button>
+          </div>
+
+          <div class="flex items-center gap-1.5 shrink-0">
+            <span class="text-xs muted font-bold">الصعوبة:</span>
+            <button data-diff="EASY" class="diff-btn px-3 py-1.5 rounded-lg glass text-xs font-bold">سهل</button>
+            <button data-diff="NORMAL" class="diff-btn px-3 py-1.5 rounded-lg glass text-xs font-bold pill-active">متوسط</button>
+            <button data-diff="HARD" class="diff-btn px-3 py-1.5 rounded-lg glass text-xs font-bold">صعب</button>
+          </div>
+        </div>
+
+        <div id="sim-stage" class="min-h-[260px] flex flex-col items-center justify-center text-center gap-4"></div>
+        <div id="sim-feedback" class="mt-4 min-h-[28px] text-center text-sm font-bold"></div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 reveal" id="challenges-grid"></div>
+    </section>
+
+    <!-- PRODUCTIVITY TOOLS -->
+    <section id="tools" class="max-w-7xl mx-auto px-4 sm:px-6 py-16">
+      <div class="text-center max-w-3xl mx-auto mb-10 reveal">
+        <div class="text-xs font-extrabold uppercase tracking-widest ok mb-2">أدوات يومك</div>
+        <h2 class="text-3xl sm:text-4xl font-black mb-3">أكثر من مجرد منبه — رفيقك لإدارة الوقت والنوم</h2>
+        <p class="muted text-sm sm:text-base">
+          تستمر ساعة الإيقاف والمؤقت بالعمل بدقة حتى عند تنقلك بين أقسام التطبيق.
+        </p>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <!-- Sleep Planner -->
+        <div class="glass-static rounded-3xl p-6 reveal flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between mb-4">
+              <h3 class="font-extrabold text-lg flex items-center gap-2"><span class="accent"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg></span>حاسبة النوم الذكية</h3>
+              <span class="text-[11px] px-2.5 py-1 rounded-full glass muted">دورات 90 دقيقة</span>
+            </div>
+            <div class="grid grid-cols-2 gap-2 mb-4">
+              <button id="sleep-mode-wake" class="py-2 rounded-xl glass text-xs font-bold pill-active">أريد الاستيقاظ في</button>
+              <button id="sleep-mode-now" class="py-2 rounded-xl glass text-xs font-bold">أريد النوم الآن</button>
+            </div>
+            <div id="sleep-picker" class="flex items-center justify-center gap-3 mb-4">
+              <label class="text-xs muted">ساعة
+                <input id="sleep-hour" type="number" min="0" max="23" value="6" class="block w-20 mt-1 px-3 py-2 rounded-xl glass text-center font-bold text-lg bg-transparent outline-none focus:border-blue-400" />
+              </label>
+              <span class="text-2xl font-black mt-4">:</span>
+              <label class="text-xs muted">دقيقة
+                <input id="sleep-minute" type="number" min="0" max="59" value="30" class="block w-20 mt-1 px-3 py-2 rounded-xl glass text-center font-bold text-lg bg-transparent outline-none focus:border-blue-400" />
+              </label>
+            </div>
+            <div id="sleep-results" class="space-y-2.5"></div>
+          </div>
+          <p class="text-[11px] muted mt-4 pt-3 border-t border-white/10">تشمل الحسابات 15 دقيقة طبيعية للاستغراق في النوم لتستيقظ منتعشًا في نهاية الدورة.</p>
+        </div>
+
+        <!-- Stopwatch -->
+        <div class="glass-static rounded-3xl p-6 reveal flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between mb-4">
+              <h3 class="font-extrabold text-lg flex items-center gap-2"><span class="ok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5 shrink-0" aria-hidden="true"><line x1="10" y1="2" x2="14" y2="2"/><line x1="12" y1="14" x2="15" y2="11"/><circle cx="12" cy="14" r="8"/></svg></span>ساعة الإيقاف</h3>
+              <span class="text-[11px] px-2.5 py-1 rounded-full glass muted">دقة عالية</span>
+            </div>
+            <div class="text-center py-6">
+              <div class="text-5xl font-black font-mono tracking-tight">
+                <span id="sw-main">00:00</span><span class="text-2xl accent">.<span id="sw-centis">00</span></span>
+              </div>
+            </div>
+            <div class="flex justify-center gap-2 mb-4">
+              <button id="sw-start" class="btn-primary px-5 py-2.5 rounded-xl text-xs font-bold">ابدأ</button>
+              <button id="sw-lap" class="glass px-4 py-2.5 rounded-xl text-xs font-bold" disabled>لفة</button>
+              <button id="sw-reset" class="glass px-4 py-2.5 rounded-xl text-xs font-bold">تصفير</button>
+            </div>
+            <div id="sw-laps" class="space-y-1.5 max-h-40 overflow-y-auto text-xs">
+              <div class="text-center muted py-4">اضغط «لفة» لتسجيل الزمن الجزئي</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Timer -->
+        <div class="glass-static rounded-3xl p-6 reveal flex flex-col items-center justify-between">
+          <div class="w-full flex items-center justify-between mb-2">
+            <h3 class="font-extrabold text-lg flex items-center gap-2"><span class="gold"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5 shrink-0" aria-hidden="true"><path d="M5 22h14M5 2h14M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"/></svg></span>المؤقت السريع</h3>
+            <span id="tm-status" class="text-[11px] px-2.5 py-1 rounded-full glass muted">جاهز للبدء</span>
+          </div>
+          <div class="relative w-44 h-44 flex items-center justify-center my-2">
+            <canvas id="timer-canvas" width="176" height="176"></canvas>
+            <div id="tm-display" class="absolute text-3xl font-black font-mono">05:00</div>
+          </div>
+          <div class="flex flex-wrap justify-center gap-1.5 mb-4">
+            <button data-tm="60000" class="tm-preset px-3 py-1 rounded-lg glass text-[11px] font-bold">1 د</button>
+            <button data-tm="300000" class="tm-preset px-3 py-1 rounded-lg glass text-[11px] font-bold pill-active">5 د</button>
+            <button data-tm="600000" class="tm-preset px-3 py-1 rounded-lg glass text-[11px] font-bold">10 د</button>
+            <button data-tm="1500000" class="tm-preset px-3 py-1 rounded-lg glass text-[11px] font-bold">25 د</button>
+          </div>
+          <div class="flex justify-center gap-2 w-full">
+            <button id="tm-start" class="btn-primary px-5 py-2.5 rounded-xl text-xs font-bold flex-1">تشغيل</button>
+            <button id="tm-reset" class="glass px-4 py-2.5 rounded-xl text-xs font-bold">إعادة</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- WHAT'S NEW: TEMPLATES, WIDGET, BACKUP & HISTORY -->
+    <section id="whatsnew" class="max-w-7xl mx-auto px-4 sm:px-6 py-16">
+      <div class="text-center max-w-3xl mx-auto mb-10 reveal">
+        <div class="text-xs font-extrabold uppercase tracking-widest accent mb-2">تحديثات ذكية تسهل يومك</div>
+        <h2 class="text-3xl sm:text-4xl font-black mb-3">قوالب جاهزة بضغطة واحدة، ويدجت، ونسخ احتياطي</h2>
+        <p class="muted text-sm sm:text-base">أضفنا أدوات عملية تجعل ضبط منبهاتك وحفظ بياناتك ومتابعة التزامك أسهل من أي وقت مضى.</p>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 reveal">
+        <!-- Interactive Starter Templates -->
+        <div class="lg:col-span-7 glass-static rounded-3xl p-6">
+          <div class="flex items-center justify-between mb-4">
+            <h3 class="font-extrabold text-lg flex items-center gap-2"><span class="gold"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5 shrink-0" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></span>قوالب منبهات جاهزة</h3>
+            <span class="text-xs muted">اضغط لإضافته إلى قائمتك فورًا</span>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3" id="templates-grid"></div>
+        </div>
+
+        <!-- Widget + History + Backup Preview Cards -->
+        <div class="lg:col-span-5 space-y-4">
+          <!-- Next Alarm Widget Mockup -->
+          <div class="glass-static rounded-3xl p-5 flex items-center justify-between gap-4" style="background: linear-gradient(135deg, rgba(59,28,140,0.55), rgba(10,8,32,0.85));">
+            <div>
+              <div class="text-[11px] accent font-bold mb-1"><span class="inline-flex items-center gap-1.5"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><rect width="14" height="20" x="5" y="2" rx="2"/><path d="M12 18h.01"/></svg>ويدجت الشاشة الرئيسية</span></div>
+              <div class="text-3xl font-black font-mono tracking-tight" id="widget-preview-time">05:30</div>
+              <div class="text-xs muted mt-0.5" id="widget-preview-label">صلاة الفجر • المنبه القادم</div>
+            </div>
+            <div class="w-14 h-14 rounded-2xl overflow-hidden shrink-0 shadow-lg">
+              <svg viewBox="0 0 108 108" class="w-full h-full block" aria-label="MAlarm Icon">
+  <defs>
+    <linearGradient id="malarm-bg-widget" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#3B1C8C" />
+      <stop offset="55%" stop-color="#1B1240" />
+      <stop offset="100%" stop-color="#0A0820" />
+    </linearGradient>
+  </defs>
+  <rect width="108" height="108" rx="26" fill="url(#malarm-bg-widget)" />
+  <circle cx="54" cy="24" r="23" fill="#2F8CFF" fill-opacity="0.2" />
+  <circle cx="54" cy="54" r="7" fill="#FFD21E" />
+  <path d="M54,68 L54,46 M37,68 A17,17 0 0 1 71,68 Z" fill="none" stroke="#FFD21E" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />
+  <g transform="translate(24,24) scale(2.5)">
+    <path fill="#FFFFFF" d="M12,22c1.1,0 2,-0.9 2,-2h-4c0,1.1 0.9,2 2,2zM18,16v-5c0,-3.07 -1.63,-5.64 -4.5,-6.32L13.5,4c0,-0.83 -0.67,-1.5 -1.5,-1.5s-1.5,0.67 -1.5,1.5v0.68C7.64,5.36 6,7.92 6,11v5l-2,2v1h16v-1l-2,-2z" />
+    <path fill="#5AA2F5" d="M8.5,13.5h7v1.5h-7z" />
+  </g>
+</svg>
+            </div>
+          </div>
+
+          <div class="glass rounded-2xl p-4 flex items-start gap-3">
+            <div class="w-10 h-10 rounded-xl flex items-center justify-center ok shrink-0" style="background:rgba(88,214,141,0.16);"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5 shrink-0" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg></div>
+            <div>
+              <div class="font-extrabold text-sm">سجل المنبهات الكامل</div>
+              <p class="text-xs muted mt-0.5 leading-relaxed">راجع آخر مرات الرنين والحل والغفوة داخل شاشة الإحصائيات لمعرفة أوقات نشاطك الحقيقية.</p>
+            </div>
+          </div>
+
+          <div class="glass rounded-2xl p-4 flex items-start gap-3">
+            <div class="w-10 h-10 rounded-xl flex items-center justify-center gold shrink-0" style="background:rgba(255,210,30,0.16);"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5 shrink-0" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg></div>
+            <div>
+              <div class="font-extrabold text-sm">نسخ احتياطي واستعادة بسهولة</div>
+              <p class="text-xs muted mt-0.5 leading-relaxed">احفظ كل منبهاتك وإعداداتك ونقاطك في ملف على جهازك واستعدها متى أردت دون فقدان أي بيانات.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PROGRESS, LEVELS & 14 ACHIEVEMENTS -->
+    <section id="progress" class="max-w-7xl mx-auto px-4 sm:px-6 py-16">
+      <div class="text-center max-w-3xl mx-auto mb-10 reveal">
+        <div class="text-xs font-extrabold uppercase tracking-widest gold mb-2">حافزك اليومي للاستمرار</div>
+        <h2 class="text-3xl sm:text-4xl font-black mb-3">10 مستويات تقدم و14 وسام إنجاز بانتظارك</h2>
+        <p class="muted text-sm sm:text-base">كل صباح تستيقظ فيه في موعدك يقرّبك من لقب «إمبراطور الصباح»! جرّب إضافة النقاط لترى كيف يرتفع مستواك.</p>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 mb-10">
+        <div class="lg:col-span-5 glass-static rounded-3xl p-6 flex flex-col items-center justify-center text-center reveal">
+          <div class="relative w-52 h-52 flex items-center justify-center">
+            <canvas id="xp-canvas" width="208" height="208"></canvas>
+            <div class="absolute flex flex-col items-center">
+              <div class="text-xs muted font-bold" id="xp-level-label">المستوى 1 من 10</div>
+              <div class="text-3xl font-black gold" id="xp-points-val">0</div>
+              <div class="text-xs font-extrabold mt-0.5" id="xp-title-val">مبتدئ</div>
+            </div>
+          </div>
+          <div class="text-xs muted mt-2 mb-4" id="xp-next-hint">متبقٍ 100 نقطة للمستوى التالي</div>
+          <div class="flex flex-wrap justify-center gap-2">
+            <button data-add-xp="10" class="xp-btn px-3 py-2 rounded-xl glass text-xs font-bold ok">+10 حل تحدٍ</button>
+            <button data-add-xp="5" class="xp-btn px-3 py-2 rounded-xl glass text-xs font-bold accent">+5 حل سريع</button>
+            <button data-add-xp="1" class="xp-btn px-3 py-2 rounded-xl glass text-xs font-bold">+1 بدون غفوة</button>
+            <button data-add-xp="20" class="xp-btn px-3 py-2 rounded-xl glass text-xs font-bold gold">+20 وسام جديد</button>
+            <button id="xp-reset" class="px-3 py-2 rounded-xl glass text-xs font-bold err">إعادة</button>
+          </div>
+        </div>
+
+        <div class="lg:col-span-7 glass-static rounded-3xl p-6 reveal">
+          <div class="flex items-center justify-between mb-4">
+            <h3 class="font-extrabold text-lg flex items-center gap-2"><span class="gold"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5 shrink-0" aria-hidden="true"><circle cx="12" cy="8" r="6"/><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"/></svg></span>أوسمة الإنجاز الـ 14</h3>
+            <span class="text-xs gold font-bold">+20 نقطة مكافأة لكل وسام</span>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[360px] overflow-y-auto pr-1" id="achievements-grid"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- GITHUB RELEASE APK DOWNLOAD SECTION -->
+    <section id="download" class="max-w-5xl mx-auto px-4 sm:px-6 py-16">
+      <div class="glass-static rounded-3xl p-6 sm:p-10 reveal relative overflow-hidden">
+        <div class="absolute -top-24 -left-24 w-72 h-72 rounded-full pointer-events-none"
+             style="background: radial-gradient(circle, rgba(109,59,232,0.32) 0%, transparent 70%);"></div>
+        <div class="absolute -bottom-24 -right-24 w-72 h-72 rounded-full pointer-events-none"
+             style="background: radial-gradient(circle, rgba(90,162,245,0.28) 0%, transparent 70%);"></div>
+
+        <div class="relative z-10 flex flex-col md:flex-row items-center gap-8">
+          <div class="w-24 h-24 sm:w-28 sm:h-28 rounded-3xl overflow-hidden shrink-0 shadow-2xl float-slow"
+               style="box-shadow:0 18px 48px rgba(109,59,232,0.5);">
+            <svg viewBox="0 0 108 108" class="w-full h-full block" aria-label="MAlarm Icon">
+  <defs>
+    <linearGradient id="malarm-bg-dl" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#3B1C8C" />
+      <stop offset="55%" stop-color="#1B1240" />
+      <stop offset="100%" stop-color="#0A0820" />
+    </linearGradient>
+  </defs>
+  <rect width="108" height="108" rx="26" fill="url(#malarm-bg-dl)" />
+  <circle cx="54" cy="24" r="23" fill="#2F8CFF" fill-opacity="0.2" />
+  <circle cx="54" cy="54" r="7" fill="#FFD21E" />
+  <path d="M54,68 L54,46 M37,68 A17,17 0 0 1 71,68 Z" fill="none" stroke="#FFD21E" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />
+  <g transform="translate(24,24) scale(2.5)">
+    <path fill="#FFFFFF" d="M12,22c1.1,0 2,-0.9 2,-2h-4c0,1.1 0.9,2 2,2zM18,16v-5c0,-3.07 -1.63,-5.64 -4.5,-6.32L13.5,4c0,-0.83 -0.67,-1.5 -1.5,-1.5s-1.5,0.67 -1.5,1.5v0.68C7.64,5.36 6,7.92 6,11v5l-2,2v1h16v-1l-2,-2z" />
+    <path fill="#5AA2F5" d="M8.5,13.5h7v1.5h-7z" />
+  </g>
+</svg>
+          </div>
+
+          <div class="flex-1 text-center md:text-right space-y-3">
+            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full glass text-xs font-bold">
+              <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+              <span id="gh-status-text">جاري البحث عن آخر إصدار من GitHub...</span>
+            </div>
+
+            <h2 class="text-2xl sm:text-4xl font-black">حمّل تطبيق MAlarm الآن</h2>
+            <p class="text-sm muted max-w-xl" id="gh-release-notes">
+              يكتشف الموقع تلقائيًا أحدث إصدار رسمي من صفحة التطبيق ويوفر لك رابط تحميل ملف APK المباشر لهاتفك الأندرويد (Android 6.0 فأحدث).
+            </p>
+
+            <div class="flex flex-wrap items-center justify-center md:justify-start gap-3 pt-2">
+              <a id="gh-download-btn" href="https://github.com/majd7772233-a11y/MAlarm/releases/latest"
+                 target="_blank" rel="noopener noreferrer"
+                 class="btn-primary px-7 py-3.5 rounded-2xl text-sm font-extrabold inline-flex items-center gap-2">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5 shrink-0" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                <span id="gh-download-label">تحميل أحدث APK</span>
+              </a>
+              <a href="https://github.com/majd7772233-a11y/MAlarm/releases"
+                 target="_blank" rel="noopener noreferrer"
+                 class="glass px-5 py-3.5 rounded-2xl text-sm font-bold inline-flex items-center gap-2">
+                <span>كل الإصدارات</span>
+              </a>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-center md:justify-start gap-4 text-[11px] muted pt-1">
+              <span id="gh-version-meta">الإصدار: 1.0.0</span>
+              <span id="gh-size-meta"></span>
+              <span id="gh-date-meta"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- USER FAQ ACCORDION -->
+    <section id="faq" class="max-w-4xl mx-auto px-4 sm:px-6 py-16">
+      <div class="text-center mb-10 reveal">
+        <div class="text-xs font-extrabold uppercase tracking-widest accent mb-2">إجابات سريعة</div>
+        <h2 class="text-3xl sm:text-4xl font-black">الأسئلة الشائعة</h2>
+      </div>
+
+      <div class="space-y-3 reveal" id="faq-accordion">
+        <div class="faq-item glass-static rounded-2xl p-5 open">
+          <button type="button" class="faq-trigger w-full flex items-center justify-between font-extrabold text-sm sm:text-base text-right">
+            <span>هل يعمل التطبيق بدون اتصال بالإنترنت؟</span>
+            <span class="faq-arrow accent shrink-0 mr-2"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>
+          </button>
+          <div class="faq-body">
+            <p class="text-sm muted leading-relaxed">نعم بالكامل! جميع المنبهات، التحديات، الأدوات، النقاط، والإحصائيات تعمل وتُحفظ على هاتفك فقط دون أي حاجة للإنترنت.</p>
+          </div>
+        </div>
+
+        <div class="faq-item glass-static rounded-2xl p-5">
+          <button type="button" class="faq-trigger w-full flex items-center justify-between font-extrabold text-sm sm:text-base text-right">
+            <span>هل سيرن المنبه حتى لو أعدت تشغيل الهاتف؟</span>
+            <span class="faq-arrow accent shrink-0 mr-2"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>
+          </button>
+          <div class="faq-body">
+            <p class="text-sm muted leading-relaxed">بالتأكيد. بمجرد تشغيل الهاتف من جديد، يعيد MAlarm جدولة جميع منبهاتك المفعّلة تلقائيًا دون أن تضطر لفتح التطبيق.</p>
+          </div>
+        </div>
+
+        <div class="faq-item glass-static rounded-2xl p-5">
+          <button type="button" class="faq-trigger w-full flex items-center justify-between font-extrabold text-sm sm:text-base text-right">
+            <span>هل يعمل المنبه في وضع الصامت أو عدم الإزعاج؟</span>
+            <span class="faq-arrow accent shrink-0 mr-2"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>
+          </button>
+          <div class="faq-body">
+            <p class="text-sm muted leading-relaxed">نعم، صُمّم MAlarm لتجاوز وضع عدم الإزعاج والظهور فوق شاشة القفل، كما يستخدم قناة صوت المنبه المستقلة حتى لا يفوتك موعدك.</p>
+          </div>
+        </div>
+
+        <div class="faq-item glass-static rounded-2xl p-5">
+          <button type="button" class="faq-trigger w-full flex items-center justify-between font-extrabold text-sm sm:text-base text-right">
+            <span>هل يمكنني حفظ منبهاتي عند تغيير الهاتف؟</span>
+            <span class="faq-arrow accent shrink-0 mr-2"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>
+          </button>
+          <div class="faq-body">
+            <p class="text-sm muted leading-relaxed">نعم! أضفنا ميزة النسخ الاحتياطي والاستعادة لكي تصدّر جميع منبهاتك وإعداداتك ونقاطك في ملف واحد وتستعيدها في أي وقت.</p>
+          </div>
+        </div>
+
+        <div class="faq-item glass-static rounded-2xl p-5">
+          <button type="button" class="faq-trigger w-full flex items-center justify-between font-extrabold text-sm sm:text-base text-right">
+            <span>هل يمكنني استخدامه بالعربية والإنجليزية وبخط أوضح؟</span>
+            <span class="faq-arrow accent shrink-0 mr-2"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>
+          </button>
+          <div class="faq-body">
+            <p class="text-sm muted leading-relaxed">نعم، يمكنك التبديل بين العربية والإنجليزية في أي وقت، واختيار السمة الداكنة أو الفاتحة، وضبط حجم خط التطبيق بشكل مستقل ليناسب راحتك البصرية.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- GORGEOUS INTERACTIVE MEGA FOOTER -->
+    <footer class="border-t border-white/10 mt-12 pt-14 pb-8 relative overflow-hidden"
+            style="background: linear-gradient(180deg, rgba(14,10,34,0.35) 0%, rgba(7,6,15,0.92) 100%);">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6">
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-10 pb-10 border-b border-white/10">
+          <!-- Brand Column -->
+          <div class="md:col-span-4 space-y-4">
+            <div class="flex items-center gap-3">
+              <div class="w-12 h-12 rounded-2xl overflow-hidden shadow-lg">
+                <svg viewBox="0 0 108 108" class="w-full h-full block" aria-label="MAlarm Icon">
+  <defs>
+    <linearGradient id="malarm-bg-footer" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#3B1C8C" />
+      <stop offset="55%" stop-color="#1B1240" />
+      <stop offset="100%" stop-color="#0A0820" />
+    </linearGradient>
+  </defs>
+  <rect width="108" height="108" rx="26" fill="url(#malarm-bg-footer)" />
+  <circle cx="54" cy="24" r="23" fill="#2F8CFF" fill-opacity="0.2" />
+  <circle cx="54" cy="54" r="7" fill="#FFD21E" />
+  <path d="M54,68 L54,46 M37,68 A17,17 0 0 1 71,68 Z" fill="none" stroke="#FFD21E" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />
+  <g transform="translate(24,24) scale(2.5)">
+    <path fill="#FFFFFF" d="M12,22c1.1,0 2,-0.9 2,-2h-4c0,1.1 0.9,2 2,2zM18,16v-5c0,-3.07 -1.63,-5.64 -4.5,-6.32L13.5,4c0,-0.83 -0.67,-1.5 -1.5,-1.5s-1.5,0.67 -1.5,1.5v0.68C7.64,5.36 6,7.92 6,11v5l-2,2v1h16v-1l-2,-2z" />
+    <path fill="#5AA2F5" d="M8.5,13.5h7v1.5h-7z" />
+  </g>
+</svg>
+              </div>
+              <div>
+                <div class="font-black text-2xl leading-none">MAlarm</div>
+                <div class="text-xs muted mt-1">المنبه الذكي — استيقظ بذكاء كل صباح</div>
+              </div>
+            </div>
+            <p class="text-sm muted leading-relaxed">
+              تطبيقك اليومي للاستيقاظ بنشاط عبر 14 تحديًا ممتعًا، قوالب جاهزة، ويدجت أنيق، وحاسبة دورات النوم — بخصوصية كاملة على جهازك.
+            </p>
+            <a href="#download" class="btn-primary px-5 py-2.5 rounded-xl text-xs font-bold inline-flex items-center gap-2">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg><span>تحميل آخر إصدار</span>
+            </a>
+          </div>
+
+          <!-- Site Contents Column 1 -->
+          <div class="md:col-span-2 space-y-3">
+            <div class="font-extrabold text-sm">محتويات الموقع</div>
+            <ul class="space-y-2 text-xs muted font-semibold">
+              <li><a href="#hero" class="hover:text-white transition">الرئيسية</a></li>
+              <li><a href="#features" class="hover:text-white transition">المميزات</a></li>
+              <li><a href="#builder" class="hover:text-white transition">اصنع منبهك</a></li>
+              <li><a href="#challenges" class="hover:text-white transition">التحديات الـ 14</a></li>
+            </ul>
+          </div>
+
+          <!-- Site Contents Column 2 -->
+          <div class="md:col-span-3 space-y-3">
+            <div class="font-extrabold text-sm">اكتشف أكثر</div>
+            <ul class="space-y-2 text-xs muted font-semibold">
+              <li><a href="#tools" class="hover:text-white transition">حاسبة النوم وساعة الإيقاف</a></li>
+              <li><a href="#whatsnew" class="hover:text-white transition">القوالب والويدجت والنسخ الاحتياطي</a></li>
+              <li><a href="#progress" class="hover:text-white transition">المستويات والأوسمة الـ 14</a></li>
+              <li><a href="#faq" class="hover:text-white transition">الأسئلة الشائعة</a></li>
+            </ul>
+          </div>
+
+          <!-- Developer Contact Column -->
+          <div class="md:col-span-3 space-y-3">
+            <div class="font-extrabold text-sm">المطوّر والتواصل</div>
+            <div class="text-sm font-bold">مجد أنور</div>
+            <div class="flex flex-col gap-2 text-xs font-bold">
+              <a href="tel:+967735465673" class="glass px-3.5 py-2 rounded-xl hover:scale-[1.02] transition inline-flex items-center gap-2" dir="ltr"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.58 2.81.7A2 2 0 0 1 22 16.92z"/></svg><span>+967 735 465 673</span></a>
+              <a href="mailto:majd7772233@gmail.com" class="glass px-3.5 py-2 rounded-xl hover:scale-[1.02] transition inline-flex items-center gap-2"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg><span>majd7772233@gmail.com</span></a>
+              <a href="https://github.com/majd7772233-a11y/MAlarm" target="_blank" rel="noopener noreferrer"
+                 class="glass px-3.5 py-2 rounded-xl hover:scale-[1.02] transition inline-flex items-center gap-2"><svg viewBox="0 0 1024 1024" fill="none" class="w-4 h-4 shrink-0" aria-hidden="true"><path fill-rule="evenodd" clip-rule="evenodd" d="M8 0C3.58 0 0 3.58 0 8C0 11.54 2.29 14.53 5.47 15.59C5.87 15.66 6.02 15.42 6.02 15.21C6.02 15.02 6.01 14.39 6.01 13.72C4 14.09 3.48 13.23 3.32 12.78C3.23 12.55 2.84 11.84 2.5 11.65C2.22 11.5 1.82 11.13 2.49 11.12C3.12 11.11 3.57 11.7 3.72 11.94C4.44 13.15 5.59 12.81 6.05 12.6C6.12 12.08 6.33 11.73 6.56 11.53C4.78 11.33 2.92 10.64 2.92 7.58C2.92 6.71 3.23 5.99 3.74 5.43C3.66 5.23 3.38 4.41 3.82 3.31C3.82 3.31 4.49 3.1 6.02 4.13C6.66 3.95 7.34 3.86 8.02 3.86C8.7 3.86 9.38 3.95 10.02 4.13C11.55 3.09 12.22 3.31 12.22 3.31C12.66 4.41 12.38 5.23 12.3 5.43C12.81 5.99 13.12 6.7 13.12 7.58C13.12 10.65 11.25 11.33 9.47 11.53C9.76 11.78 10.01 12.26 10.01 13.01C10.01 14.08 10 14.94 10 15.21C10 15.42 10.15 15.67 10.55 15.59C13.71 14.53 16 11.53 16 8C16 3.58 12.42 0 8 0Z" transform="scale(64)" fill="currentColor"/></svg><span>صفحة التطبيق على GitHub</span></a>
+            </div>
+          </div>
+        </div>
+
+        <!-- Huge Interactive Display Wordmark -->
+        <div class="py-6 sm:py-10 text-center overflow-hidden">
+          <div id="mega-wordmark" class="mega-wordmark">MAlarm</div>
+        </div>
+
+        <div class="flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] muted text-center">
+          <span>© 2026 MAlarm — جميع الحقوق محفوظة للمطوّر مجد أنور</span>
+          <span class="inline-flex items-center gap-1.5">صُنع بعناية ليومٍ يبدأ بنشاط <span class="gold"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg></span></span>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- FULL-SCREEN LOCK-SCREEN ALARM SIMULATOR MODAL -->
+  <div id="ring-modal">
+    <div class="glass-static rounded-3xl p-6 sm:p-8 w-full max-w-md text-center space-y-5 relative">
+      <div class="text-xs font-bold px-3 py-1 rounded-full inline-block" style="background:rgba(255,107,107,0.2); color:var(--danger);">
+        <span class="inline-flex items-center gap-1.5"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span>المنبه يرن الآن • لا يمكن الإغلاق إلا بالحل</span></span>
+      </div>
+      <div>
+        <div id="modal-alarm-time" class="text-5xl font-black tracking-tight">06:30</div>
+        <div id="modal-alarm-label" class="text-sm font-bold muted mt-1">بداية صباح نشيط</div>
+      </div>
+      <div id="modal-challenge-box" class="p-4 rounded-2xl border border-white/10" style="background:rgba(255,255,255,0.04);"></div>
+      <div id="modal-feedback" class="text-xs font-bold min-h-[18px]"></div>
+      <div class="flex gap-2 justify-center pt-1">
+        <button id="modal-snooze-btn" type="button" class="glass px-5 py-2.5 rounded-xl text-xs font-bold warn">غفوة 5 دقائق</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+(() => {
+  // =========================================================
+  // 1. APP DATA (Clean User-Facing Copy — Zero Code Jargon)
+  // =========================================================
+  // Crisp Modern SVG Icon Library (Zero Emojis)
+  const makeIco = (d, cls = 'w-5 h-5') => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="${cls} shrink-0" aria-hidden="true">${d}</svg>`;
+  const I = {
+    hold: makeIco('<path d="M18 11V6a2 2 0 0 0-4 0v5"/><path d="M14 10V4a2 2 0 0 0-4 0v2"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/>'),
+    math: makeIco('<rect width="16" height="20" x="4" y="2" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="8" y1="12" x2="10" y2="12"/><line x1="14" y1="12" x2="16" y2="12"/><line x1="8" y1="16" x2="10" y2="16"/><line x1="14" y1="16" x2="16" y2="16"/>'),
+    text: makeIco('<rect width="20" height="16" x="2" y="4" rx="2"/><path d="M6 8h.01M10 8h.01M14 8h.01M18 8h.01M8 12h.01M12 12h.01M16 12h.01M7 16h10"/>'),
+    sort: makeIco('<path d="m3 16 4 4 4-4"/><path d="M7 20V4"/><path d="M11 4h4M11 8h7M11 12h10"/>'),
+    odd: makeIco('<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>'),
+    pattern: makeIco('<circle cx="6" cy="6" r="2"/><circle cx="12" cy="6" r="2"/><circle cx="18" cy="6" r="2"/><circle cx="6" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="18" cy="12" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="12" cy="18" r="2"/><circle cx="18" cy="18" r="2"/>'),
+    walk: makeIco('<path d="M13 4v.01M15 22l-3-6-2 6M10 10l4 2 2-3M8 15l3-4 2 3"/>'),
+    shake: makeIco('<rect width="14" height="20" x="5" y="2" rx="2"/><path d="M2 8v8M22 8v8"/>'),
+    riddle: makeIco('<path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6M10 22h4"/>'),
+    stroop: makeIco('<circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/>'),
+    memory: makeIco('<path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z"/><path d="M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z"/>'),
+    reverse: makeIco('<path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>'),
+    tap: makeIco('<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>'),
+    guess: makeIco('<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>'),
+    trophy: makeIco('<path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6M18 9h1.5a2.5 2.5 0 0 0 0-5H18M4 22h16M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22M18 2H6v7a6 6 0 0 0 12 0V2Z"/>'),
+    medal: makeIco('<circle cx="12" cy="15" r="5"/><path d="m8.21 13.89-1.2-7.89L12 8l5-2-1.21 7.89"/>'),
+    bolt: makeIco('<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>'),
+    sun: makeIco('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2"/>'),
+    flame: makeIco('<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>'),
+    moon: makeIco('<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>'),
+    flag: makeIco('<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/>'),
+    star: makeIco('<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>'),
+    crown: makeIco('<path d="m2 4 3 12h14l3-12-6 7-4-7-4 7-6-7zm3 16h14"/>'),
+    chart: makeIco('<path d="M3 3v18h18"/><path d="M18 17V9M13 17V5M8 17v-3"/>'),
+    compass: makeIco('<circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/>'),
+    shield: makeIco('<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>'),
+    briefcase: makeIco('<rect width="20" height="14" x="2" y="7" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>'),
+    book: makeIco('<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>'),
+    bell: makeIco('<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>', 'w-4 h-4')
+  };
+
+  const CHALLENGES = [
+    { id: 'HOLD', icon: I.hold, ar: 'اضغط باستمرار', en: 'Hold', desc: 'استمر بالضغط على الدائرة حتى تكتمل لتؤكد استيقاظك.' },
+    { id: 'MATH', icon: I.math, ar: 'عملية حسابية', en: 'Math', desc: 'حل مسألة حسابية سريعة تنشّط تركيزك فورًا.' },
+    { id: 'TEXT', icon: I.text, ar: 'كتابة عبارة', en: 'Type phrase', desc: 'اكتب عبارة صباحية إيجابية كما هي تمامًا.' },
+    { id: 'SORT', icon: I.sort, ar: 'ترتيب الأرقام', en: 'Sort numbers', desc: 'اضغط الأرقام بالترتيب من الأصغر إلى الأكبر.' },
+    { id: 'ODD', icon: I.odd, ar: 'الرمز المختلف', en: 'Odd one out', desc: 'ابحث عن الرمز المختلف بين مجموعة رموز متشابهة.' },
+    { id: 'PATTERN', icon: I.pattern, ar: 'رسم النمط', en: 'Draw pattern', desc: 'احفظ النمط المضاء ثم أعد رسمه بدقة.' },
+    { id: 'WALKING', icon: I.walk, ar: 'المشي', en: 'Walking', desc: 'انهض وامشِ عدة خطوات حقيقية لإيقاف الرنين.' },
+    { id: 'SHAKE_COUNT', icon: I.shake, ar: 'هز الهاتف', en: 'Shake', desc: 'هزّ هاتفك بقوة عدة مرات لتستعيد نشاطك.' },
+    { id: 'RIDDLE', icon: I.riddle, ar: 'لغز', en: 'Riddle', desc: 'فكّر بسرعة واختر الإجابة الصحيحة للغز.' },
+    { id: 'STROOP', icon: I.stroop, ar: 'تطابق الألوان', en: 'Color clash', desc: 'اختر لون الحبر وليس الكلمة المكتوبة لاختبار انتباهك!' },
+    { id: 'MEMORY', icon: I.memory, ar: 'ذاكرة الأرقام', en: 'Memory code', desc: 'احفظ رمزًا رقميًا قصيرًا ثم اكتبه بعد اختفائه.' },
+    { id: 'REVERSE', icon: I.reverse, ar: 'الكلمة المعكوسة', en: 'Reverse word', desc: 'اكتب الكلمة من آخر حرف إلى أول حرف.' },
+    { id: 'TAP_COUNT', icon: I.tap, ar: 'عدد الضغطات', en: 'Tap count', desc: 'اضغط بسرعة على الزر عدد المرات المطلوب لإيقاف الرنين.' },
+    { id: 'GUESS_NUMBER', icon: I.guess, ar: 'تخمين الرقم السري', en: 'Guess number', desc: 'خمّن الرقم السري بمساعدة تلميحات أكبر أو أصغر.' }
+  ];
+
+  const STROOP_COLORS = [
+    { ar: 'أحمر', en: 'Red', hex: '#E53935' },
+    { ar: 'أزرق', en: 'Blue', hex: '#1E88E5' },
+    { ar: 'أخضر', en: 'Green', hex: '#43A047' },
+    { ar: 'أصفر', en: 'Yellow', hex: '#FDD835' },
+    { ar: 'بنفسجي', en: 'Purple', hex: '#8E24AA' },
+    { ar: 'برتقالي', en: 'Orange', hex: '#FB8C00' }
+  ];
+
+  const RIDDLES = [
+    { q: 'ما الشيء الذي له أسنان ولا يعض؟', opts: ['المشط', 'الأسد', 'المنشار', 'القط'], ans: 0 },
+    { q: 'أي شهر فيه 28 يومًا؟', opts: ['فبراير فقط', 'كل الأشهر', 'يناير', 'ديسمبر'], ans: 1 },
+    { q: 'ما الشيء الذي يكتب ولا يقرأ؟', opts: ['القلم', 'الكتاب', 'الممحاة', 'الورقة'], ans: 0 },
+    { q: 'ما الشيء الذي يسمع بلا أذن ويتكلم بلا لسان؟', opts: ['الهاتف', 'المرآة', 'الساعة', 'الباب'], ans: 0 },
+    { q: 'ما الشيء الذي إذا وضعته في الثلاجة لا يبرد؟', opts: ['الفلفل', 'الماء', 'الحليب', 'العصير'], ans: 0 },
+    { q: 'ما الشيء الذي يمشي بلا أرجل؟', opts: ['الساعة', 'الكرسي', 'الكتاب', 'الجدار'], ans: 0 }
+  ];
+
+  const TEXT_PHRASES = {
+    EASY: ['أنا مستيقظ', 'صباح الخير', 'أنا نشيط', 'بدأت يومي', 'أنا جاهز'],
+    NORMAL: ['أنا مستيقظ الآن', 'صباح الخير يا عالم', 'سأبدأ يومي بنشاط', 'أنا جاهز ليوم جديد'],
+    HARD: ['أنا مستيقظ الآن وسأبدأ يومي بنشاط', 'الاستيقاظ المبكر أول خطوة نحو النجاح']
+  };
+
+  const ACHIEVEMENTS = [
+    { icon: I.medal, title: 'محارب الأسبوع', target: '7 أيام', desc: 'استيقظ 7 أيام متتالية بدون غفوة' },
+    { icon: I.walk, title: 'سيد الخطوات', target: '100 خطوة', desc: 'امشِ 100 خطوة أثناء تحديات المنبه' },
+    { icon: I.trophy, title: 'محترف المنبه', target: '50 مرة', desc: 'أكمل 50 تحدي منبه بنجاح' },
+    { icon: I.bolt, title: 'البرق', target: '< 10 ث', desc: 'أنهِ تحديًا في أقل من 10 ثوانٍ' },
+    { icon: I.sun, title: 'الطائر المبكر', target: 'قبل 6 ص', desc: 'استيقظ قبل الساعة 6 صباحًا' },
+    { icon: I.flame, title: 'ملك الكومبو', target: '5 أيام', desc: 'حافظ على سلسلة نجاح 5 أيام' },
+    { icon: I.moon, title: 'بومة الليل', target: 'مرة', desc: 'اضبط منبهًا بين منتصف الليل والرابعة صباحًا' },
+    { icon: I.flag, title: 'الخطوة الأولى', target: '1 مرة', desc: 'أكمل أول تحدي منبه بنجاح' },
+    { icon: I.bolt, title: 'سريع البديهة', target: '10 مرات', desc: 'أنهِ 10 تحديات في أقل من 10 ثوانٍ' },
+    { icon: I.star, title: 'أسطورة المشي', target: '500 خطوة', desc: 'امشِ 500 خطوة أثناء تحديات المنبه' },
+    { icon: I.crown, title: 'سلسلة ذهبية', target: '10 أيام', desc: 'حافظ على سلسلة نجاح 10 أيام' },
+    { icon: I.chart, title: 'جامع النقاط', target: '500 نقطة', desc: 'اجمع 500 نقطة' },
+    { icon: I.compass, title: 'مستكشف التحديات', target: '5 أنواع', desc: 'جرّب 5 أنواع مختلفة من التحديات' },
+    { icon: I.shield, title: 'انضباط حديدي', target: '30 يومًا', desc: 'أكمل 30 يومًا بدون غفوة' }
+  ];
+
+  const LEVEL_THRESHOLDS = [0, 100, 250, 450, 700, 1000, 1400, 1900, 2500, 3200];
+  const LEVEL_TITLES = [
+    'مبتدئ', 'متعلّم', 'مجتهد', 'منتظم', 'متميز',
+    'محترف', 'خبير', 'أسطورة', 'بطل', 'إمبراطور الصباح'
+  ];
+
+  // =========================================================
+  // 2. REALISTIC INTERACTIVE 3D ALARM CLOCK (Three.js + CanvasTexture)
+  // =========================================================
+  const webglCanvas = document.getElementById('webgl-bg');
+  let scene, camera, renderer, clockGroup, haloRing, haloMat, bezelMat, dialMat;
+  let hHand, mHand, sHand, bellsGroup, ripples = [], starPoints;
+  let isDragging = false, prevX = 0, prevY = 0;
+  let userRotX = 0, userRotY = 0, targetRotX = 0, targetRotY = 0;
+  let ringTimer = 0, dialTheme = 'classic';
+  let scrollProgressVal = 0;
+
+  function makeDialTexture(style) {
+    const c = document.createElement('canvas');
+    c.width = 1024; c.height = 1024;
+    const ctx = c.getContext('2d');
+    const cx = 512, cy = 512;
+
+    const pal = style === 'neon'
+      ? { bg1: '#0F1838', bg2: '#050712', rim: '#00E5FF', num: '#E0F7FA', tick: '#5AA2F5', accent: '#00E5FF', sub: '#8AB4F8' }
+      : style === 'gold'
+      ? { bg1: '#231A10', bg2: '#0B0804', rim: '#FFD21E', num: '#FFEBA1', tick: '#D4A843', accent: '#FFD21E', sub: '#C7A967' }
+      : { bg1: '#1E1642', bg2: '#0B081B', rim: '#8C68FF', num: '#FFFFFF', tick: '#9FB3D8', accent: '#5AA2F5', sub: '#AEB8D0' };
+
+    // Radial brushed dial background
+    const rg = ctx.createRadialGradient(cx, cy - 80, 40, cx, cy, 480);
+    rg.addColorStop(0, pal.bg1);
+    rg.addColorStop(1, pal.bg2);
+    ctx.fillStyle = rg;
+    ctx.beginPath(); ctx.arc(cx, cy, 500, 0, Math.PI * 2); ctx.fill();
+
+    // Subtle guilloché concentric rings
+    for (let r = 120; r < 460; r += 18) {
+      ctx.strokeStyle = 'rgba(255,255,255,0.032)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+    }
+
+    // Outer track ring
+    ctx.strokeStyle = pal.rim;
+    ctx.globalAlpha = 0.5;
+    ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.arc(cx, cy, 456, 0, Math.PI * 2); ctx.stroke();
+    ctx.globalAlpha = 1;
+
+    // 60 crisp minute ticks + 12 bold hour ticks
+    for (let i = 0; i < 60; i++) {
+      const a = (i / 60) * Math.PI * 2 - Math.PI / 2;
+      const isHour = i % 5 === 0;
+      const rOut = 446;
+      const rIn = isHour ? 404 : 426;
+      ctx.strokeStyle = isHour ? pal.accent : pal.tick;
+      ctx.lineWidth = isHour ? 8 : 3;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * rIn, cy + Math.sin(a) * rIn);
+      ctx.lineTo(cx + Math.cos(a) * rOut, cy + Math.sin(a) * rOut);
+      ctx.stroke();
+    }
+
+    // Real luxury clock numerals (1–12)
+    ctx.fillStyle = pal.num;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (let i = 1; i <= 12; i++) {
+      const a = (i / 12) * Math.PI * 2 - Math.PI / 2;
+      const r = 342;
+      ctx.font = (i % 3 === 0 ? '900 72px' : '700 54px') + ' "Segoe UI", system-ui, sans-serif';
+      ctx.fillText(String(i), cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+    }
+
+    // Brand mark on dial
+    ctx.fillStyle = pal.accent;
+    ctx.font = '900 44px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText('MAlarm', cx, cy - 135);
+    ctx.fillStyle = pal.sub;
+    ctx.font = '600 22px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText('SMART ALARM', cx, cy - 95);
+
+    // Date pill window at 6 o'clock
+    ctx.fillStyle = 'rgba(255,255,255,0.08)';
+    ctx.strokeStyle = pal.accent;
+    ctx.lineWidth = 2.5;
+    const rx = cx - 78, ry = cy + 125, rw = 156, rh = 52, rad = 16;
+    ctx.beginPath();
+    ctx.roundRect(rx, ry, rw, rh, rad);
+    ctx.fill(); ctx.stroke();
+
+    const now = new Date();
+    const dateTxt = now.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }).toUpperCase();
+    ctx.fillStyle = pal.num;
+    ctx.font = '800 28px monospace';
+    ctx.fillText(dateTxt, cx, cy + 152);
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.anisotropy = 8;
+    return tex;
+  }
+
+  function applyDialStyle(style) {
+    dialTheme = style;
+    if (!dialMat) return;
+    dialMat.map = makeDialTexture(style);
+    dialMat.needsUpdate = true;
+    if (style === 'neon') {
+      haloMat.color.setHex(0x00E5FF);
+      bezelMat.color.setHex(0x7FA8D9);
+    } else if (style === 'gold') {
+      haloMat.color.setHex(0xFFD21E);
+      bezelMat.color.setHex(0xD8B458);
+    } else {
+      haloMat.color.setHex(0x6D3BE8);
+      bezelMat.color.setHex(0xBFC8DC);
+    }
+  }
+
+  function initWebGL() {
+    if (typeof THREE === 'undefined') return;
+    scene = new THREE.Scene();
+    camera = new THREE.PerspectiveCamera(44, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.set(0, 0.1, 9.4);
+
+    renderer = new THREE.WebGLRenderer({ canvas: webglCanvas, alpha: true, antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+
+    // Studio-quality lighting
+    scene.add(new THREE.AmbientLight(0xffffff, 0.68));
+    const keyLight = new THREE.DirectionalLight(0xffffff, 1.35);
+    keyLight.position.set(5, 8, 9);
+    scene.add(keyLight);
+
+    const rimBlue = new THREE.PointLight(0x5AA2F5, 2.4, 24);
+    rimBlue.position.set(-6, 4, 6);
+    scene.add(rimBlue);
+
+    const rimPurple = new THREE.PointLight(0x6D3BE8, 2.4, 24);
+    rimPurple.position.set(6, -4, 5);
+    scene.add(rimPurple);
+
+    clockGroup = new THREE.Group();
+    scene.add(clockGroup);
+
+    // Metallic Brushed Titanium Body & Bezel
+    bezelMat = new THREE.MeshStandardMaterial({ color: 0xBFC8DC, metalness: 0.9, roughness: 0.18 });
+    const bodyCylinder = new THREE.Mesh(
+      new THREE.CylinderGeometry(2.38, 2.42, 0.72, 96),
+      new THREE.MeshStandardMaterial({ color: 0x16122A, metalness: 0.78, roughness: 0.28 })
+    );
+    bodyCylinder.rotation.x = Math.PI / 2;
+    bodyCylinder.position.z = -0.34;
+    clockGroup.add(bodyCylinder);
+
+    const outerBezel = new THREE.Mesh(new THREE.TorusGeometry(2.32, 0.17, 32, 100), bezelMat);
+    outerBezel.position.z = 0.04;
+    clockGroup.add(outerBezel);
+
+    const innerChamfer = new THREE.Mesh(
+      new THREE.TorusGeometry(2.14, 0.055, 20, 96),
+      new THREE.MeshStandardMaterial({ color: 0x3D3566, metalness: 0.85, roughness: 0.25 })
+    );
+    innerChamfer.position.z = 0.08;
+    clockGroup.add(innerChamfer);
+
+    // High-res textured real clock dial
+    dialMat = new THREE.MeshStandardMaterial({
+      map: makeDialTexture('classic'),
+      roughness: 0.45,
+      metalness: 0.18
+    });
+    const dialFace = new THREE.Mesh(new THREE.CircleGeometry(2.14, 96), dialMat);
+    dialFace.position.z = 0.01;
+    clockGroup.add(dialFace);
+
+    // Outer ambient neon halo ring
+    haloMat = new THREE.MeshBasicMaterial({ color: 0x6D3BE8, transparent: true, opacity: 0.48 });
+    haloRing = new THREE.Mesh(new THREE.TorusGeometry(2.58, 0.032, 16, 100), haloMat);
+    haloRing.position.z = -0.08;
+    clockGroup.add(haloRing);
+
+    // Classic Twin Alarm Bells & Top Crown
+    bellsGroup = new THREE.Group();
+    const bellGeo = new THREE.SphereGeometry(0.62, 36, 20, 0, Math.PI * 2, 0, Math.PI * 0.55);
+    const bellMat = new THREE.MeshStandardMaterial({ color: 0xD0D8E8, metalness: 0.92, roughness: 0.16 });
+    [-1, 1].forEach(side => {
+      const bell = new THREE.Mesh(bellGeo, bellMat);
+      bell.position.set(side * 1.65, 2.28, -0.18);
+      bell.rotation.z = side * -0.58;
+      bellsGroup.add(bell);
+
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.55, 16), bezelMat);
+      post.position.set(side * 1.42, 1.98, -0.18);
+      post.rotation.z = side * -0.58;
+      bellsGroup.add(post);
+    });
+    const topHammerStem = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.72, 16), bezelMat);
+    topHammerStem.position.set(0, 2.65, -0.18);
+    bellsGroup.add(topHammerStem);
+    const topHammerHead = new THREE.Mesh(
+      new THREE.SphereGeometry(0.18, 24, 24),
+      new THREE.MeshStandardMaterial({ color: 0xFFD21E, metalness: 0.85, roughness: 0.18, emissive: 0x553C00 })
+    );
+    topHammerHead.position.set(0, 3.0, -0.18);
+    bellsGroup.add(topHammerHead);
+    clockGroup.add(bellsGroup);
+
+    // Clock Stand Feet
+    [-1, 1].forEach(side => {
+      const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.16, 0.72, 20), bezelMat);
+      foot.position.set(side * 1.48, -2.36, -0.16);
+      foot.rotation.z = side * 0.42;
+      clockGroup.add(foot);
+    });
+
+    // Sculpted Realistic Hands with Counterweights
+    const makeHand = (len, backLen, width, color, z, emissiveHex) => {
+      const g = new THREE.Group();
+      const shape = new THREE.Shape();
+      shape.moveTo(-width / 2, -backLen);
+      shape.lineTo(width / 2, -backLen);
+      shape.lineTo(width * 0.32, len * 0.85);
+      shape.lineTo(0, len);
+      shape.lineTo(-width * 0.32, len * 0.85);
+      shape.closePath();
+      const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.04, bevelEnabled: true, bevelThickness: 0.01, bevelSize: 0.008, bevelSegments: 2 });
+      const mat = new THREE.MeshStandardMaterial({ color, metalness: 0.65, roughness: 0.25, emissive: emissiveHex, emissiveIntensity: 0.35 });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.z = z;
+      g.add(mesh);
+      clockGroup.add(g);
+      return g;
+    };
+    hHand = makeHand(1.08, 0.24, 0.13, 0xF8FAFC, 0.06, 0x223355);
+    mHand = makeHand(1.58, 0.3, 0.095, 0x5AA2F5, 0.12, 0x163E7A);
+    sHand = makeHand(1.72, 0.45, 0.036, 0xFFD21E, 0.19, 0x8A6400);
+
+    const centerCap = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.14, 0.16, 0.09, 28),
+      new THREE.MeshStandardMaterial({ color: 0xFFD21E, metalness: 0.85, roughness: 0.18 })
+    );
+    centerCap.rotation.x = Math.PI / 2;
+    centerCap.position.z = 0.24;
+    clockGroup.add(centerCap);
+
+    // Subtle curved glass lens reflection
+    const glassLens = new THREE.Mesh(
+      new THREE.CircleGeometry(2.16, 96),
+      new THREE.MeshPhysicalMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0.075,
+        roughness: 0.05,
+        metalness: 0.1,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.05
+      })
+    );
+    glassLens.position.z = 0.29;
+    clockGroup.add(glassLens);
+
+    // Ambient Cosmic Dust
+    const pCount = 460;
+    const pPos = new Float32Array(pCount * 3);
+    for (let i = 0; i < pCount; i++) {
+      pPos[i * 3] = (Math.random() - 0.5) * 32;
+      pPos[i * 3 + 1] = (Math.random() - 0.5) * 22;
+      pPos[i * 3 + 2] = (Math.random() - 0.5) * 16 - 4;
+    }
+    const pGeo = new THREE.BufferGeometry();
+    pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
+    starPoints = new THREE.Points(pGeo, new THREE.PointsMaterial({ color: 0xB8C2DC, size: 0.055, transparent: true, opacity: 0.55 }));
+    scene.add(starPoints);
+
+    // Direct Interaction: Drag to Rotate, Click to Ring
+    let downX = 0, downY = 0;
+    webglCanvas.addEventListener('pointerdown', (e) => {
+      isDragging = true; prevX = downX = e.clientX; prevY = downY = e.clientY;
+    });
+    window.addEventListener('pointermove', (e) => {
+      if (!isDragging) return;
+      targetRotY += (e.clientX - prevX) * 0.008;
+      targetRotX = Math.max(-0.85, Math.min(0.85, targetRotX + (e.clientY - prevY) * 0.006));
+      prevX = e.clientX; prevY = e.clientY;
+    });
+    window.addEventListener('pointerup', (e) => {
+      if (!isDragging) return;
+      isDragging = false;
+      if (Math.hypot(e.clientX - downX, e.clientY - downY) < 6) triggerClockRing(true);
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    const threeClock = new THREE.Clock();
+    function animate() {
+      requestAnimationFrame(animate);
+      const t = threeClock.getElapsedTime();
+
+      // Real-time live hands
+      const now = new Date();
+      const s = now.getSeconds() + now.getMilliseconds() / 1000;
+      const m = now.getMinutes() + s / 60;
+      const h = (now.getHours() % 12) + m / 60;
+      sHand.rotation.z = -(s / 60) * Math.PI * 2;
+      mHand.rotation.z = -(m / 60) * Math.PI * 2;
+      hHand.rotation.z = -(h / 12) * Math.PI * 2;
+
+      // Scroll-driven choreography (position, scale, tilt & color shift)
+      const wide = window.innerWidth >= 1024;
+      const baseX = wide ? -2.75 : 0;
+      const scrollX = wide ? Math.sin(scrollProgressVal * Math.PI * 2) * 1.45 - 2.4 + scrollProgressVal * 0.5 : 0;
+      const scrollY = wide ? Math.cos(scrollProgressVal * Math.PI * 2) * 0.32 : 0.75 - scrollProgressVal * 0.6;
+      const scrollScale = (wide ? 0.94 : 0.58) * (1 - scrollProgressVal * 0.16);
+      clockGroup.position.x += (scrollX - clockGroup.position.x) * 0.05;
+      clockGroup.position.y += (scrollY - clockGroup.position.y) * 0.05;
+      const sLerp = clockGroup.scale.x + (scrollScale - clockGroup.scale.x) * 0.05;
+      clockGroup.scale.setScalar(sLerp);
+
+      // Gentle auto-return tilt + user drag
+      userRotX += (targetRotX - userRotX) * 0.08;
+      userRotY += (targetRotY - userRotY) * 0.08;
+      if (!isDragging) {
+        targetRotY += Math.sin(t * 0.35) * 0.0005;
+      }
+      clockGroup.rotation.x = userRotX + Math.sin(t * 0.55) * 0.04;
+      clockGroup.rotation.y = userRotY + (scrollProgressVal - 0.15) * 0.55;
+
+      // Bell ringing shake & expanding light ripples
+      if (ringTimer > 0) {
+        ringTimer -= 0.016;
+        bellsGroup.rotation.z = Math.sin(t * 58) * 0.09;
+        clockGroup.rotation.z = Math.sin(t * 48) * 0.04;
+        haloMat.opacity = 0.55 + Math.sin(t * 25) * 0.35;
+      } else {
+        bellsGroup.rotation.z *= 0.85;
+        clockGroup.rotation.z *= 0.85;
+        haloMat.opacity = 0.42 + Math.sin(t * 1.8) * 0.12;
+      }
+
+      ripples = ripples.filter(r => {
+        r.scale += 0.065;
+        r.mesh.scale.setScalar(r.scale);
+        r.mat.opacity -= 0.018;
+        if (r.mat.opacity <= 0) { clockGroup.remove(r.mesh); return false; }
+        return true;
+      });
+
+      // Scroll-reactive halo color when classic
+      if (dialTheme === 'classic') {
+        const hue = (0.72 - scrollProgressVal * 0.25 + 1) % 1;
+        haloMat.color.setHSL(hue, 0.78, 0.62);
+      }
+
+      starPoints.rotation.y = t * 0.015 + scrollProgressVal * 0.5;
+      starPoints.position.y = scrollProgressVal * 2.2;
+
+      renderer.render(scene, camera);
+    }
+    animate();
+  }
+
+  function playChimeSound() {
+    try {
+      const ac = new (window.AudioContext || window.webkitAudioContext)();
+      [880, 1174.66, 880, 1318.5].forEach((freq, idx) => {
+        const o = ac.createOscillator();
+        const g = ac.createGain();
+        o.type = 'triangle';
+        o.frequency.value = freq;
+        const start = ac.currentTime + idx * 0.13;
+        g.gain.setValueAtTime(0.001, start);
+        g.gain.exponentialRampToValueAtTime(0.11, start + 0.03);
+        g.gain.exponentialRampToValueAtTime(0.001, start + 0.28);
+        o.connect(g); g.connect(ac.destination);
+        o.start(start); o.stop(start + 0.3);
+      });
+    } catch (_) {}
+  }
+
+  function triggerClockRing(withSound = true) {
+    ringTimer = 1.8;
+    if (withSound) playChimeSound();
+    if (clockGroup && typeof THREE !== 'undefined') {
+      for (let i = 0; i < 3; i++) {
+        setTimeout(() => {
+          const mat = new THREE.MeshBasicMaterial({ color: haloMat.color.getHex(), transparent: true, opacity: 0.75 });
+          const mesh = new THREE.Mesh(new THREE.TorusGeometry(2.38, 0.04, 12, 80), mat);
+          mesh.position.z = 0.05;
+          clockGroup.add(mesh);
+          ripples.push({ mesh, mat, scale: 1 });
+        }, i * 240);
+      }
+    }
+  }
+
+  document.getElementById('ring-clock-btn').addEventListener('click', () => triggerClockRing(true));
+  document.querySelectorAll('.dial-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.dial-btn').forEach(b => b.classList.remove('pill-active'));
+      btn.classList.add('pill-active');
+      applyDialStyle(btn.dataset.dial);
+    });
+  });
+
+  // Scroll Progress Bar + WebGL Sync
+  const scrollBar = document.getElementById('scroll-progress');
+  window.addEventListener('scroll', () => {
+    const maxScroll = Math.max(document.body.scrollHeight - window.innerHeight, 1);
+    scrollProgressVal = Math.min(1, Math.max(0, window.scrollY / maxScroll));
+    scrollBar.style.width = (scrollProgressVal * 100).toFixed(2) + '%';
+  }, { passive: true });
+
+  // =========================================================
+  // 3. LIVE CLOCK & CONFETTI
+  // =========================================================
+  const liveClockBadge = document.getElementById('live-clock-badge');
+  const updateLiveClock = () => { liveClockBadge.textContent = new Date().toTimeString().slice(0, 8); };
+  updateLiveClock(); setInterval(updateLiveClock, 1000);
+
+  const confettiCanvas = document.getElementById('confetti-canvas');
+  const cCtx = confettiCanvas.getContext('2d');
+  let confettiPieces = [], confettiRaf = null;
+  const resizeConfetti = () => { confettiCanvas.width = window.innerWidth; confettiCanvas.height = window.innerHeight; };
+  resizeConfetti(); window.addEventListener('resize', resizeConfetti);
+
+  function burstConfetti(x = window.innerWidth / 2, y = window.innerHeight / 2, count = 44) {
+    const cols = ['#5AA2F5', '#6D3BE8', '#FFD21E', '#58D68D', '#FF6B6B', '#FFB74D'];
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2, spd = 3 + Math.random() * 7;
+      confettiPieces.push({ x, y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd - 2.6, size: 4 + Math.random() * 5, color: cols[i % cols.length], life: 1, rot: Math.random() * 6 });
+    }
+    if (!confettiRaf) renderConfetti();
+  }
+  function renderConfetti() {
+    cCtx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+    confettiPieces = confettiPieces.filter(p => p.life > 0.02);
+    for (const p of confettiPieces) {
+      p.x += p.vx; p.y += p.vy; p.vy += 0.16; p.rot += 0.12; p.life -= 0.016;
+      cCtx.save(); cCtx.globalAlpha = p.life; cCtx.translate(p.x, p.y); cCtx.rotate(p.rot);
+      cCtx.fillStyle = p.color; cCtx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.65); cCtx.restore();
+    }
+    confettiRaf = confettiPieces.length ? requestAnimationFrame(renderConfetti) : null;
+  }
+
+  // =========================================================
+  // 4. INTERACTIVE SMART ALARM BUILDER & LOCK-SCREEN SIMULATOR
+  // =========================================================
+  let demoAlarms = [
+    { id: 1, time: '05:30', label: 'صلاة الفجر', cat: 'صلاة', ch: 'STROOP', gradual: true, smartVib: true, enabled: true },
+    { id: 2, time: '07:00', label: 'الاستعداد للعمل', cat: 'عمل', ch: 'MATH', gradual: true, smartVib: false, enabled: true }
+  ];
+  const alarmListEl = document.getElementById('alarm-list');
+  const alarmCountBadge = document.getElementById('alarm-count-badge');
+  const chTitle = (id) => (CHALLENGES.find(c => c.id === id) || {}).ar || id;
+
+  function renderAlarms() {
+    alarmCountBadge.textContent = `${demoAlarms.length} منبهات`;
+    alarmListEl.innerHTML = demoAlarms.map(a => `
+      <div class="glass rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${a.enabled ? '' : 'opacity-50'}">
+        <div class="flex items-center gap-4">
+          <div class="font-mono text-2xl sm:text-3xl font-black">${a.time}</div>
+          <div>
+            <div class="font-extrabold text-sm">${a.label}</div>
+            <div class="flex flex-wrap gap-1.5 mt-1 text-[10px] font-bold">
+              <span class="px-2 py-0.5 rounded-lg" style="background:rgba(90,162,245,0.16); color:var(--accent);">${a.cat}</span>
+              <span class="px-2 py-0.5 rounded-lg" style="background:rgba(255,210,30,0.14); color:var(--points);">${chTitle(a.ch)}</span>
+              ${a.gradual ? '<span class="px-2 py-0.5 rounded-lg" style="background:rgba(88,214,141,0.14); color:var(--success);">رنين تدريجي</span>' : ''}
+            </div>
+          </div>
+        </div>
+        <div class="flex items-center gap-2">
+          <button data-test="${a.id}" class="test-ring-btn btn-primary px-3.5 py-2 rounded-xl text-xs font-bold">اختبار الرنين</button>
+          <button data-toggle="${a.id}" class="toggle-alarm-btn glass px-3 py-2 rounded-xl text-xs font-bold">${a.enabled ? 'مفعّل' : 'متوقف'}</button>
+          <button data-del="${a.id}" class="del-alarm-btn glass px-3 py-2 rounded-xl text-xs font-bold err">حذف</button>
+        </div>
+      </div>
+    `).join('');
+
+    alarmListEl.querySelectorAll('.test-ring-btn').forEach(b => b.addEventListener('click', () => {
+      const al = demoAlarms.find(x => x.id === Number(b.dataset.test));
+      if (al) openRingModal(al);
+    }));
+    alarmListEl.querySelectorAll('.toggle-alarm-btn').forEach(b => b.addEventListener('click', () => {
+      const al = demoAlarms.find(x => x.id === Number(b.dataset.toggle));
+      if (al) { al.enabled = !al.enabled; renderAlarms(); }
+    }));
+    alarmListEl.querySelectorAll('.del-alarm-btn').forEach(b => b.addEventListener('click', () => {
+      demoAlarms = demoAlarms.filter(x => x.id !== Number(b.dataset.del));
+      renderAlarms();
+    }));
+  }
+  document.getElementById('b-add').addEventListener('click', () => {
+    const t = document.getElementById('b-time').value || '06:30';
+    const cat = document.getElementById('b-cat').value;
+    const label = document.getElementById('b-label').value.trim() || 'منبه ذكي';
+    const ch = document.getElementById('b-ch').value;
+    demoAlarms.unshift({
+      id: Date.now(), time: t, label, cat, ch,
+      gradual: document.getElementById('b-gradual').checked,
+      smartVib: document.getElementById('b-smartvib').checked,
+      enabled: true
+    });
+    renderAlarms();
+    burstConfetti(window.innerWidth / 2, window.innerHeight * 0.45, 22);
+  });
+  renderAlarms();
+
+  // Full-Screen Lock-Screen Simulator Modal
+  const ringModal = document.getElementById('ring-modal');
+  const modalBox = document.getElementById('modal-challenge-box');
+  const modalFeedback = document.getElementById('modal-feedback');
+  function openRingModal(alarm) {
+    document.getElementById('modal-alarm-time').textContent = alarm.time;
+    document.getElementById('modal-alarm-label').textContent = `${alarm.label} • ${alarm.cat}`;
+    modalFeedback.textContent = '';
+    ringModal.classList.add('open');
+    triggerClockRing(true);
+    const a = randInt(4, 18), b = randInt(3, 14), ans = a + b;
+    modalBox.innerHTML = `
+      <div class="text-xs muted font-bold mb-2">أكمل هذا التحدي السريع لإيقاف المنبه:</div>
+      <div class="text-4xl font-black mb-3" dir="ltr">${a} + ${b} = ?</div>
+      <div class="flex gap-2 justify-center">
+        <input id="modal-ans" type="number" placeholder="الإجابة" class="w-28 px-3 py-2 rounded-xl glass text-center font-bold bg-transparent outline-none" />
+        <button id="modal-solve-btn" class="btn-primary px-5 py-2 rounded-xl text-xs font-bold">إيقاف المنبه</button>
+      </div>
+    `;
+    const check = () => {
+      if (parseInt(document.getElementById('modal-ans').value, 10) === ans) {
+        ringModal.classList.remove('open');
+        addXP(15);
+        burstConfetti(window.innerWidth / 2, window.innerHeight / 2, 60);
+      } else {
+        modalFeedback.textContent = 'إجابة غير صحيحة — حاول مرة أخرى!';
+        modalFeedback.className = 'text-xs font-bold min-h-[18px] err';
+      }
+    };
+    document.getElementById('modal-solve-btn').addEventListener('click', check);
+    document.getElementById('modal-ans').addEventListener('keydown', e => { if (e.key === 'Enter') check(); });
+  }
+  document.getElementById('hero-ring-demo').addEventListener('click', () => openRingModal(demoAlarms[0] || { time: '06:30', label: 'صباح الخير', cat: 'عام' }));
+  document.getElementById('modal-snooze-btn').addEventListener('click', () => ringModal.classList.remove('open'));
+
+  // =========================================================
+  // 5. POPULATE 12 CHALLENGES & 14 ACHIEVEMENTS
+  // =========================================================
+  const chGrid = document.getElementById('challenges-grid');
+  CHALLENGES.forEach(ch => {
+    const playable = !['WALKING', 'SHAKE_COUNT'].includes(ch.id);
+    const card = document.createElement('div');
+    card.className = 'glass rounded-2xl p-4 cursor-pointer flex flex-col justify-between';
+    card.innerHTML = `
+      <div>
+        <div class="flex items-center justify-between mb-2">
+          <span class="w-10 h-10 rounded-xl flex items-center justify-center accent" style="background:rgba(90,162,245,0.14);">${ch.icon}</span>
+          ${playable ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full" style="background:rgba(88,214,141,0.18);color:var(--success);">جرّبه الآن</span>' : '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full glass muted">على الهاتف</span>'}
+        </div>
+        <div class="font-extrabold text-sm">${ch.ar}</div>
+        <p class="text-xs muted leading-relaxed mt-1">${ch.desc}</p>
+      </div>
+    `;
+    if (playable) {
+      card.addEventListener('click', () => {
+        setSimMode(ch.id);
+        document.getElementById('sim-stage').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      });
+    }
+    chGrid.appendChild(card);
+  });
+
+  const achGrid = document.getElementById('achievements-grid');
+  ACHIEVEMENTS.forEach(a => {
+    const el = document.createElement('div');
+    el.className = 'glass rounded-2xl p-3 flex items-center gap-3';
+    el.innerHTML = `
+      <div class="w-10 h-10 rounded-xl flex items-center justify-center gold shrink-0" style="background:rgba(255,210,30,0.12);">${a.icon}</div>
+      <div class="min-w-0 flex-1">
+        <div class="flex items-center justify-between gap-2">
+          <span class="font-extrabold text-xs truncate">${a.title}</span>
+          <span class="text-[10px] font-bold gold shrink-0">${a.target}</span>
+        </div>
+        <div class="text-[11px] muted truncate">${a.desc}</div>
+      </div>
+    `;
+    achGrid.appendChild(el);
+  });
+
+  // =========================================================
+  // 6. 10 PLAYABLE CHALLENGES LAB
+  // =========================================================
+  let currentSim = 'MATH', currentDiff = 'NORMAL';
+  const simStage = document.getElementById('sim-stage');
+  const simFeedback = document.getElementById('sim-feedback');
+  const randInt = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
+
+  function setSimFeedback(msg, type = 'ok') {
+    simFeedback.textContent = msg;
+    simFeedback.className = 'mt-4 min-h-[28px] text-center text-sm font-bold ' + (type === 'ok' ? 'ok' : type === 'err' ? 'err' : 'gold');
+  }
+  function onSimSuccess(label = 'أحسنت! استيقظت بنجاح (+15 نقطة)') {
+    setSimFeedback(label, 'ok');
+    addXP(15);
+    const rect = simStage.getBoundingClientRect();
+    burstConfetti(rect.left + rect.width / 2, rect.top + rect.height / 2, 42);
+    setTimeout(() => renderSim(), 1250);
+  }
+  function setSimMode(mode) {
+    currentSim = mode;
+    document.querySelectorAll('#sim-tabs .tab-btn').forEach(b => b.classList.toggle('pill-active', b.dataset.sim === mode));
+    simFeedback.textContent = '';
+    renderSim();
+  }
+  document.querySelectorAll('#sim-tabs .tab-btn').forEach(b => b.addEventListener('click', () => setSimMode(b.dataset.sim)));
+  document.querySelectorAll('.diff-btn').forEach(b => b.addEventListener('click', () => {
+    currentDiff = b.dataset.diff;
+    document.querySelectorAll('.diff-btn').forEach(x => x.classList.toggle('pill-active', x.dataset.diff === currentDiff));
+    renderSim();
+  }));
+
+  function renderSim() {
+    simStage.innerHTML = '';
+    if (currentSim === 'MATH') {
+      let q = '', ans = 0;
+      if (currentDiff === 'EASY') {
+        const a = randInt(3, 15), b = randInt(2, 12);
+        if (Math.random() > 0.5) { q = `${a} + ${b}`; ans = a + b; }
+        else { const hi = Math.max(a, b), lo = Math.min(a, b); q = `${hi} − ${lo}`; ans = hi - lo; }
+      } else if (currentDiff === 'NORMAL') {
+        if (randInt(0, 2) === 2) { const x = randInt(3, 12), y = randInt(3, 9); q = `${x} × ${y}`; ans = x * y; }
+        else { const a = randInt(4, 19), b = randInt(3, 12); q = `${a} + ${b}`; ans = a + b; }
+      } else {
+        const x = randInt(4, 12), y = randInt(3, 9), c = randInt(2, 8);
+        if (Math.random() > 0.5) { q = `${x} × ${y} + ${c}`; ans = x * y + c; }
+        else { const sub = randInt(2, Math.min(25, x * y - 1)); q = `${x} × ${y} − ${sub}`; ans = x * y - sub; }
+      }
+      simStage.innerHTML = `
+        <div class="text-xs muted font-bold">حل العملية الحسابية</div>
+        <div class="text-5xl font-black tracking-wide" dir="ltr">${q} = ?</div>
+        <div class="flex items-center gap-2 mt-2">
+          <input id="math-input" type="number" placeholder="الإجابة" class="w-36 px-4 py-2.5 rounded-xl glass text-center font-bold text-lg bg-transparent outline-none focus:border-blue-400" />
+          <button id="math-check" class="btn-primary px-6 py-2.5 rounded-xl text-sm font-bold">تحقق</button>
+        </div>`;
+      const check = () => {
+        if (parseInt(document.getElementById('math-input').value, 10) === ans) onSimSuccess();
+        else { setSimFeedback('خطأ — تم تجهيز سؤال جديد لك!', 'err'); setTimeout(renderSim, 650); }
+      };
+      document.getElementById('math-check').addEventListener('click', check);
+      document.getElementById('math-input').addEventListener('keydown', e => { if (e.key === 'Enter') check(); });
+    } else if (currentSim === 'STROOP') {
+      const wordIdx = randInt(0, STROOP_COLORS.length - 1);
+      let inkIdx = randInt(0, STROOP_COLORS.length - 1);
+      if (inkIdx === wordIdx) inkIdx = (inkIdx + 1) % STROOP_COLORS.length;
+      simStage.innerHTML = `
+        <div class="text-xs muted font-bold">اختر <strong class="text-white">لون الحبر</strong> لا الكلمة المكتوبة!</div>
+        <div class="text-6xl font-black my-2" style="color:${STROOP_COLORS[inkIdx].hex}; text-shadow:0 0 24px ${STROOP_COLORS[inkIdx].hex}66;">${STROOP_COLORS[wordIdx].ar}</div>
+        <div class="flex flex-wrap justify-center gap-2 max-w-md mt-2">
+          ${STROOP_COLORS.map((c, i) => `<button data-ink="${i}" class="stroop-btn px-4 py-2 rounded-xl glass text-xs font-bold hover:scale-105 transition">${c.ar}</button>`).join('')}
+        </div>`;
+      simStage.querySelectorAll('.stroop-btn').forEach(btn => btn.addEventListener('click', () => {
+        if (parseInt(btn.dataset.ink, 10) === inkIdx) onSimSuccess('رائع! تركيزك عالٍ جدًا');
+        else { setSimFeedback('خطأ! ركّز على لون الحبر وليس الكلمة.', 'err'); setTimeout(renderSim, 650); }
+      }));
+    } else if (currentSim === 'HOLD') {
+      const ms = currentDiff === 'EASY' ? 2000 : currentDiff === 'NORMAL' ? 3000 : 4500;
+      simStage.innerHTML = `
+        <div class="text-xs muted font-bold">اضغط باستمرار لمدة ${(ms / 1000).toFixed(1)} ثانية حتى تكتمل الدائرة</div>
+        <div class="relative w-40 h-40 flex items-center justify-center mt-2">
+          <canvas id="hold-canvas" width="160" height="160" class="absolute inset-0"></canvas>
+          <button id="hold-btn" class="hold-circle-btn relative z-10 w-28 h-28 rounded-full font-black text-xs btn-primary">اضغط باستمرار</button>
+        </div>`;
+      const hCanvas = document.getElementById('hold-canvas'), hCtx = hCanvas.getContext('2d');
+      const drawArc = (p) => {
+        hCtx.clearRect(0, 0, 160, 160); hCtx.lineWidth = 8; hCtx.strokeStyle = 'rgba(255,255,255,0.12)';
+        hCtx.beginPath(); hCtx.arc(80, 80, 70, 0, Math.PI * 2); hCtx.stroke();
+        if (p > 0) { hCtx.strokeStyle = '#58D68D'; hCtx.lineCap = 'round'; hCtx.beginPath(); hCtx.arc(80, 80, 70, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * p); hCtx.stroke(); }
+      };
+      drawArc(0);
+      let holdStart = 0, holdRaf = null;
+      const startHold = (e) => {
+        e.preventDefault(); holdStart = performance.now();
+        const step = () => {
+          const p = Math.min((performance.now() - holdStart) / ms, 1); drawArc(p);
+          if (p >= 1) { cancelAnimationFrame(holdRaf); onSimSuccess('اكتملت الدائرة! استيقظت بنجاح'); }
+          else holdRaf = requestAnimationFrame(step);
+        };
+        holdRaf = requestAnimationFrame(step);
+      };
+      const endHold = () => { if (holdRaf) cancelAnimationFrame(holdRaf); holdRaf = null; drawArc(0); };
+      const hb = document.getElementById('hold-btn');
+      hb.addEventListener('pointerdown', startHold); hb.addEventListener('pointerup', endHold);
+      hb.addEventListener('pointerleave', endHold); hb.addEventListener('pointercancel', endHold);
+    } else if (currentSim === 'ODD') {
+      const cells = currentDiff === 'EASY' ? 6 : currentDiff === 'NORMAL' ? 9 : 12;
+      const syms = ['◆', '●', '▲', '■', '★'];
+      const base = syms[randInt(0, syms.length - 1)];
+      let odd = syms[randInt(0, syms.length - 1)];
+      while (odd === base) odd = syms[randInt(0, syms.length - 1)];
+      const oddIdx = randInt(0, cells - 1);
+      simStage.innerHTML = `
+        <div class="text-xs muted font-bold">اعثر على الرمز المختلف بين المتشابهات</div>
+        <div class="grid grid-cols-3 sm:grid-cols-4 gap-3 mt-2">
+          ${Array.from({ length: cells }, (_, i) => `<button data-i="${i}" class="odd-btn w-16 h-16 rounded-2xl glass text-2xl font-bold hover:scale-105 transition">${i === oddIdx ? odd : base}</button>`).join('')}
+        </div>`;
+      simStage.querySelectorAll('.odd-btn').forEach(btn => btn.addEventListener('click', () => {
+        if (parseInt(btn.dataset.i, 10) === oddIdx) onSimSuccess('عيون حادة! عثرت على الرمز المختلف');
+        else setSimFeedback('هذا الرمز مطابق — حاول مرة أخرى!', 'err');
+      }));
+    } else if (currentSim === 'SORT') {
+      const count = currentDiff === 'EASY' ? 4 : currentDiff === 'NORMAL' ? 5 : 6;
+      const maxNum = currentDiff === 'HARD' ? 99 : 60;
+      const nums = []; while (nums.length < count) { const n = randInt(1, maxNum); if (!nums.includes(n)) nums.push(n); }
+      const sorted = [...nums].sort((a, b) => a - b); let picked = [];
+      simStage.innerHTML = `
+        <div class="text-xs muted font-bold">اضغط الأرقام من <strong class="text-white">الأصغر إلى الأكبر</strong></div>
+        <div class="flex flex-wrap justify-center gap-3 mt-2">
+          ${nums.map(n => `<button data-n="${n}" class="sort-btn w-16 h-16 rounded-2xl glass text-xl font-black hover:scale-105 transition">${n}</button>`).join('')}
+        </div>`;
+      simStage.querySelectorAll('.sort-btn').forEach(btn => btn.addEventListener('click', () => {
+        const val = parseInt(btn.dataset.n, 10);
+        if (val === sorted[picked.length]) {
+          picked.push(val); btn.classList.add('pill-active'); btn.disabled = true;
+          if (picked.length === sorted.length) onSimSuccess('ترتيب ممتاز ودقيق');
+        } else { setSimFeedback('ترتيب خاطئ — جرّب من جديد!', 'err'); setTimeout(renderSim, 600); }
+      }));
+    } else if (currentSim === 'REVERSE') {
+      const pool = ['WAKE', 'ALARM', 'DREAM', 'EARLY', 'RISE', 'FOCUS', 'POWER', 'SUNRISE', 'BRIGHT', 'ENERGY'];
+      const word = (currentDiff === 'EASY' ? pool.slice(0, 5) : pool)[randInt(0, currentDiff === 'EASY' ? 4 : pool.length - 1)];
+      simStage.innerHTML = `
+        <div class="text-xs muted font-bold">اكتب الكلمة التالية <strong class="text-white">معكوسة</strong></div>
+        <div class="text-4xl font-black tracking-widest gold my-2" dir="ltr">${word}</div>
+        <div class="flex items-center gap-2 mt-2">
+          <input id="rev-input" type="text" placeholder="اكتبها هنا" dir="ltr" class="w-44 px-4 py-2.5 rounded-xl glass text-center font-bold text-lg bg-transparent outline-none uppercase" />
+          <button id="rev-check" class="btn-primary px-6 py-2.5 rounded-xl text-sm font-bold">تحقق</button>
+        </div>`;
+      const check = () => {
+        if (document.getElementById('rev-input').value.trim().toUpperCase() === word.split('').reverse().join('')) onSimSuccess('عبقري! الكلمة المعكوسة صحيحة');
+        else setSimFeedback('غير مطابقة — اعكس ترتيب الحروف!', 'err');
+      };
+      document.getElementById('rev-check').addEventListener('click', check);
+      document.getElementById('rev-input').addEventListener('keydown', e => { if (e.key === 'Enter') check(); });
+    } else if (currentSim === 'MEMORY') {
+      const len = currentDiff === 'EASY' ? 4 : currentDiff === 'NORMAL' ? 5 : 6;
+      const code = String(randInt(Math.pow(10, len - 1), Math.pow(10, len) - 1));
+      simStage.innerHTML = `<div class="text-xs muted font-bold">احفظ الرقم جيدًا قبل أن يختفي!</div><div class="text-5xl font-black tracking-widest gold my-3 font-mono">${code}</div>`;
+      setTimeout(() => {
+        if (currentSim !== 'MEMORY') return;
+        simStage.innerHTML = `
+          <div class="text-xs muted font-bold">اكتب الرقم الذي حفظته الآن</div>
+          <div class="flex items-center gap-2 mt-2">
+            <input id="mem-input" type="text" inputmode="numeric" placeholder="الرمز" class="w-44 px-4 py-2.5 rounded-xl glass text-center font-mono font-bold text-lg bg-transparent outline-none" />
+            <button id="mem-check" class="btn-primary px-6 py-2.5 rounded-xl text-sm font-bold">تحقق</button>
+          </div>`;
+        const check = () => {
+          if (document.getElementById('mem-input').value.trim() === code) onSimSuccess('ذاكرة حديدية! الرمز صحيح');
+          else { setSimFeedback('الرمز غير مطابق — سنعرض لك رمزًا جديدًا.', 'err'); setTimeout(renderSim, 800); }
+        };
+        document.getElementById('mem-check').addEventListener('click', check);
+        document.getElementById('mem-input').addEventListener('keydown', e => { if (e.key === 'Enter') check(); });
+      }, 2400);
+    } else if (currentSim === 'PATTERN') {
+      const count = currentDiff === 'EASY' ? 3 : currentDiff === 'NORMAL' ? 4 : 5;
+      const target = new Set(); while (target.size < count) target.add(randInt(0, 8));
+      const picked = new Set();
+      simStage.innerHTML = `
+        <div class="text-xs muted font-bold" id="pat-hint">احفظ النقاط المضاءة ثم أعد الضغط عليها...</div>
+        <div class="grid grid-cols-3 gap-3 mt-2" id="pat-grid">
+          ${Array.from({ length: 9 }, (_, i) => `<button data-p="${i}" class="pattern-dot ${target.has(i) ? 'lit' : ''}"></button>`).join('')}
+        </div>`;
+      setTimeout(() => {
+        if (currentSim !== 'PATTERN') return;
+        const hint = document.getElementById('pat-hint');
+        if (hint) hint.textContent = `اختر نفس الـ ${count} نقاط التي أضاءت`;
+        simStage.querySelectorAll('.pattern-dot').forEach(btn => {
+          btn.classList.remove('lit');
+          btn.addEventListener('click', () => {
+            const idx = Number(btn.dataset.p);
+            if (!picked.has(idx)) { picked.add(idx); btn.classList.add('picked'); }
+            if (picked.size === target.size) {
+              const ok = [...target].every(x => picked.has(x));
+              if (ok) onSimSuccess('مطابقة مثالية للنمط!');
+              else { setSimFeedback('النمط غير مطابق — حاول مع نمط جديد.', 'err'); setTimeout(renderSim, 800); }
+            }
+          });
+        });
+      }, 1900);
+    } else if (currentSim === 'RIDDLE') {
+      const r = RIDDLES[randInt(0, RIDDLES.length - 1)];
+      simStage.innerHTML = `
+        <div class="text-lg sm:text-xl font-black max-w-md mb-2">${r.q}</div>
+        <div class="grid grid-cols-2 gap-2.5 w-full max-w-md">
+          ${r.opts.map((o, i) => `<button data-r="${i}" class="rid-btn py-3 px-4 rounded-xl glass text-sm font-bold hover:scale-105 transition">${o}</button>`).join('')}
+        </div>`;
+      simStage.querySelectorAll('.rid-btn').forEach(btn => btn.addEventListener('click', () => {
+        if (Number(btn.dataset.r) === r.ans) onSimSuccess('ذكي جدًا! الإجابة صحيحة');
+        else { setSimFeedback('إجابة خاطئة — إليك لغزًا آخر!', 'err'); setTimeout(renderSim, 750); }
+      }));
+    } else if (currentSim === 'TEXT') {
+      const pool = TEXT_PHRASES[currentDiff];
+      const phrase = pool[randInt(0, pool.length - 1)];
+      simStage.innerHTML = `
+        <div class="text-xs muted font-bold">اكتب العبارة التالية تمامًا كما تظهر:</div>
+        <div class="text-2xl sm:text-3xl font-black gold my-2">${phrase}</div>
+        <div class="flex flex-col sm:flex-row items-center gap-2 mt-2 w-full max-w-md">
+          <input id="txt-input" type="text" placeholder="اكتب العبارة هنا" class="w-full px-4 py-2.5 rounded-xl glass text-center font-bold text-sm bg-transparent outline-none" />
+          <button id="txt-check" class="btn-primary px-6 py-2.5 rounded-xl text-sm font-bold shrink-0">تحقق</button>
+        </div>`;
+      const norm = s => s.trim().replace(/\s+/g, ' ');
+      const check = () => {
+        if (norm(document.getElementById('txt-input').value) === norm(phrase)) onSimSuccess('ممتاز! أنت مستيقظ وجاهز ليومك');
+        else setSimFeedback('العبارة غير مطابقة — راجع الحروف وحاول مجددًا.', 'err');
+      };
+      document.getElementById('txt-check').addEventListener('click', check);
+      document.getElementById('txt-input').addEventListener('keydown', e => { if (e.key === 'Enter') check(); });
+    } else if (currentSim === 'TAP_COUNT') {
+      const target = currentDiff === 'EASY' ? randInt(8, 12) : currentDiff === 'NORMAL' ? randInt(18, 25) : randInt(30, 45);
+      let taps = 0;
+      simStage.innerHTML = `
+        <div class="text-xs muted font-bold">اضغط على الزر <strong class="text-white">${target}</strong> مرة لتوقف المنبه!</div>
+        <div class="text-5xl font-black gold font-mono my-1"><span id="tap-cur">0</span> / ${target}</div>
+        <button id="tap-action-btn" class="w-32 h-32 rounded-full btn-primary font-black text-base hover:scale-105 active:scale-95 transition">اضغط هنا!</button>`;
+      document.getElementById('tap-action-btn').addEventListener('click', () => {
+        taps++;
+        document.getElementById('tap-cur').textContent = taps;
+        if (taps >= target) onSimSuccess('رائع! أتممت جميع الضغطات');
+      });
+    } else if (currentSim === 'GUESS_NUMBER') {
+      const maxVal = currentDiff === 'EASY' ? 20 : currentDiff === 'NORMAL' ? 50 : 100;
+      const secret = randInt(1, maxVal);
+      let tries = 0;
+      simStage.innerHTML = `
+        <div class="text-xs muted font-bold">خمّن الرقم السري بين <strong class="text-white">1</strong> و <strong class="text-white">${maxVal}</strong></div>
+        <div id="guess-hint" class="text-lg font-black accent min-h-[28px]">ابدأ بأول تخمين...</div>
+        <div class="flex items-center gap-2 mt-1">
+          <input id="guess-input" type="number" min="1" max="${maxVal}" placeholder="الرقم" class="w-32 px-4 py-2.5 rounded-xl glass text-center font-bold text-lg bg-transparent outline-none" />
+          <button id="guess-check" class="btn-primary px-6 py-2.5 rounded-xl text-sm font-bold">خمّن</button>
+        </div>`;
+      const check = () => {
+        const val = parseInt(document.getElementById('guess-input').value, 10);
+        if (!val || val < 1 || val > maxVal) return;
+        tries++;
+        const h = document.getElementById('guess-hint');
+        if (val === secret) onSimSuccess(`أصبت الهدف (${secret}) في ${tries} محاولات!`);
+        else if (val < secret) h.textContent = `أعلى من ${val} ↑`;
+        else h.textContent = `أصغر من ${val} ↓`;
+        document.getElementById('guess-input').value = '';
+      };
+      document.getElementById('guess-check').addEventListener('click', check);
+      document.getElementById('guess-input').addEventListener('keydown', e => { if (e.key === 'Enter') check(); });
+    }
+  }
+  renderSim();
+
+  // =========================================================
+  // 7. SLEEP PLANNER, STOPWATCH, TIMER
+  // =========================================================
+  let sleepMode = 'WAKE';
+  const sleepResults = document.getElementById('sleep-results');
+  const normMin = m => ((m % 1440) + 1440) % 1440;
+  const fmtTime12 = m => {
+    const nm = normMin(m), h = Math.floor(nm / 60), min = nm % 60;
+    const h12 = h % 12 === 0 ? 12 : h % 12;
+    return `${String(h12).padStart(2, '0')}:${String(min).padStart(2, '0')} ${h < 12 ? 'ص' : 'م'}`;
+  };
+  function updateSleep() {
+    const baseMin = sleepMode === 'WAKE'
+      ? Math.max(0, Math.min(23, Number(document.getElementById('sleep-hour').value) || 0)) * 60 + Math.max(0, Math.min(59, Number(document.getElementById('sleep-minute').value) || 0))
+      : new Date().getHours() * 60 + new Date().getMinutes();
+    const hrs = { 6: '9 ساعات', 5: '7.5 ساعة', 4: '6 ساعات', 3: '4.5 ساعة' };
+    sleepResults.innerHTML = [6, 5, 4, 3].map(c => {
+      const target = sleepMode === 'WAKE' ? baseMin - 15 - c * 90 : baseMin + 15 + c * 90;
+      const col = c >= 5 ? 'var(--success)' : c === 4 ? 'var(--warning)' : 'var(--danger)';
+      return `<div class="flex items-center justify-between px-4 py-2.5 rounded-xl glass"><span class="font-black text-base">${fmtTime12(target)}</span><span class="text-xs font-bold" style="color:${col};">${c} دورات · ${hrs[c]}</span></div>`;
+    }).join('');
+  }
+  document.getElementById('sleep-mode-wake').addEventListener('click', () => { sleepMode = 'WAKE'; document.getElementById('sleep-mode-wake').classList.add('pill-active'); document.getElementById('sleep-mode-now').classList.remove('pill-active'); document.getElementById('sleep-picker').style.opacity = '1'; updateSleep(); });
+  document.getElementById('sleep-mode-now').addEventListener('click', () => { sleepMode = 'NOW'; document.getElementById('sleep-mode-now').classList.add('pill-active'); document.getElementById('sleep-mode-wake').classList.remove('pill-active'); document.getElementById('sleep-picker').style.opacity = '0.35'; updateSleep(); });
+  document.getElementById('sleep-hour').addEventListener('input', updateSleep);
+  document.getElementById('sleep-minute').addEventListener('input', updateSleep);
+  updateSleep();
+
+  let swRunning = false, swAcc = 0, swStart = 0, swRaf = null, swLaps = [];
+  const swMain = document.getElementById('sw-main'), swCentis = document.getElementById('sw-centis'), swStartBtn = document.getElementById('sw-start'), swLapBtn = document.getElementById('sw-lap'), swLapsEl = document.getElementById('sw-laps');
+  const swElapsed = () => swAcc + (swRunning ? performance.now() - swStart : 0);
+  const fmtSw = ms => `${String(Math.floor(ms / 60000) % 60).padStart(2, '0')}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
+  const swTick = () => { const e = swElapsed(); swMain.textContent = fmtSw(e); swCentis.textContent = String(Math.floor(e / 10) % 100).padStart(2, '0'); if (swRunning) swRaf = requestAnimationFrame(swTick); };
+  swStartBtn.addEventListener('click', () => { if (!swRunning) { swRunning = true; swStart = performance.now(); swStartBtn.textContent = 'إيقاف مؤقت'; swLapBtn.disabled = false; swTick(); } else { swAcc = swElapsed(); swRunning = false; cancelAnimationFrame(swRaf); swStartBtn.textContent = 'متابعة'; } });
+  swLapBtn.addEventListener('click', () => {
+    swLaps.push(swElapsed());
+    swLapsEl.innerHTML = swLaps.map((t, i) => {
+      const split = t - (i ? swLaps[i - 1] : 0);
+      return `<div class="flex justify-between px-3 py-1.5 rounded-lg glass font-mono"><span>اللفة ${i + 1}</span><span class="accent">+${fmtSw(split)}.${String(Math.floor(split / 10) % 100).padStart(2, '0')}</span><span>${fmtSw(t)}.${String(Math.floor(t / 10) % 100).padStart(2, '0')}</span></div>`;
+    }).reverse().join('');
+  });
+  document.getElementById('sw-reset').addEventListener('click', () => { swRunning = false; swAcc = 0; swLaps = []; cancelAnimationFrame(swRaf); swMain.textContent = '00:00'; swCentis.textContent = '00'; swStartBtn.textContent = 'ابدأ'; swLapBtn.disabled = true; swLapsEl.innerHTML = '<div class="text-center muted py-4">اضغط «لفة» لتسجيل الزمن الجزئي</div>'; });
+
+  let tmDur = 300000, tmRem = 300000, tmRunning = false, tmEnd = 0, tmRaf = null;
+  const tmCtx = document.getElementById('timer-canvas').getContext('2d'), tmDisplay = document.getElementById('tm-display'), tmStatus = document.getElementById('tm-status'), tmStartBtn = document.getElementById('tm-start');
+  const drawTimer = p => {
+    tmCtx.clearRect(0, 0, 176, 176); tmCtx.lineWidth = 10; tmCtx.strokeStyle = 'rgba(255,255,255,0.1)';
+    tmCtx.beginPath(); tmCtx.arc(88, 88, 76, 0, Math.PI * 2); tmCtx.stroke();
+    const grad = tmCtx.createLinearGradient(0, 0, 176, 176); grad.addColorStop(0, '#5AA2F5'); grad.addColorStop(1, '#6D3BE8');
+    tmCtx.strokeStyle = grad; tmCtx.lineCap = 'round'; tmCtx.beginPath(); tmCtx.arc(88, 88, 76, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * p); tmCtx.stroke();
+  };
+  const updateTmUI = rem => { const s = Math.ceil(Math.max(0, rem) / 1000); tmDisplay.textContent = `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; drawTimer(tmDur > 0 ? Math.max(0, rem) / tmDur : 0); };
+  const tmTick = () => { const rem = Math.max(0, tmEnd - performance.now()); updateTmUI(rem); if (rem <= 0) { tmRunning = false; tmRem = tmDur; tmStartBtn.textContent = 'تشغيل'; tmStatus.textContent = 'انتهى الوقت!'; playChimeSound(); burstConfetti(); } else if (tmRunning) tmRaf = requestAnimationFrame(tmTick); };
+  updateTmUI(tmRem);
+  document.querySelectorAll('.tm-preset').forEach(b => b.addEventListener('click', () => { if (tmRunning) return; document.querySelectorAll('.tm-preset').forEach(x => x.classList.remove('pill-active')); b.classList.add('pill-active'); tmDur = Number(b.dataset.tm); tmRem = tmDur; tmStatus.textContent = 'جاهز للبدء'; updateTmUI(tmRem); }));
+  tmStartBtn.addEventListener('click', () => { if (!tmRunning) { tmRunning = true; tmEnd = performance.now() + tmRem; tmStartBtn.textContent = 'إيقاف مؤقت'; tmStatus.textContent = 'قيد التشغيل'; tmTick(); } else { tmRem = Math.max(0, tmEnd - performance.now()); tmRunning = false; cancelAnimationFrame(tmRaf); tmStartBtn.textContent = 'متابعة'; tmStatus.textContent = 'متوقف مؤقتًا'; } });
+  document.getElementById('tm-reset').addEventListener('click', () => { tmRunning = false; cancelAnimationFrame(tmRaf); tmRem = tmDur; tmStartBtn.textContent = 'تشغيل'; tmStatus.textContent = 'جاهز للبدء'; updateTmUI(tmRem); });
+
+  // =========================================================
+  // 8. STARTER TEMPLATES, SMOOTH FAQ, GITHUB APK & MEGA WORDMARK
+  // =========================================================
+  const TEMPLATES = [
+    { icon: I.briefcase, name: 'دوام أيام العمل', time: '07:00', desc: 'الأحد–الخميس 07:00 ص', cat: 'عمل', ch: 'MATH' },
+    { icon: I.sun, name: 'نهوض مبكر يومي', time: '05:30', desc: 'كل يوم 05:30 ص • كتابة عبارة', cat: 'عام', ch: 'TEXT' },
+    { icon: I.moon, name: 'نوم أطول في العطلة', time: '09:30', desc: 'الجمعة والسبت 09:30 ص', cat: 'نوم', ch: 'HOLD' },
+    { icon: I.book, name: 'جلسة دراسة مسائية', time: '18:00', desc: 'كل يوم 06:00 م • ذاكرة الأرقام', cat: 'دراسة', ch: 'MEMORY' },
+    { icon: I.moon, name: 'منبه الفجر', time: '05:00', desc: 'كل يوم 05:00 ص • المشي', cat: 'صلاة', ch: 'WALKING' }
+  ];
+  const tplGrid = document.getElementById('templates-grid');
+  TEMPLATES.forEach(tpl => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'glass rounded-2xl p-3.5 text-right flex items-center gap-3 hover:scale-[1.02] transition';
+    b.innerHTML = `
+      <div class="w-10 h-10 rounded-xl flex items-center justify-center accent shrink-0" style="background:rgba(90,162,245,0.16);">${tpl.icon}</div>
+      <div class="min-w-0 flex-1">
+        <div class="font-extrabold text-xs truncate">${tpl.name}</div>
+        <div class="text-[11px] muted truncate">${tpl.desc}</div>
+      </div>
+      <span class="text-xs font-black accent">+</span>
+    `;
+    b.addEventListener('click', () => {
+      demoAlarms.unshift({ id: Date.now(), time: tpl.time, label: tpl.name, cat: tpl.cat, ch: tpl.ch, gradual: true, smartVib: true, enabled: true });
+      renderAlarms();
+      document.getElementById('widget-preview-time').textContent = tpl.time;
+      document.getElementById('widget-preview-label').textContent = `${tpl.name} • المنبه القادم`;
+      burstConfetti(window.innerWidth / 2, window.innerHeight * 0.45, 24);
+    });
+    tplGrid.appendChild(b);
+  });
+
+  // Smooth Single-Open FAQ Accordion
+  const faqItems = Array.from(document.querySelectorAll('#faq-accordion .faq-item'));
+  const syncFaqHeights = () => {
+    faqItems.forEach(item => {
+      const body = item.querySelector('.faq-body');
+      body.style.maxHeight = item.classList.contains('open') ? (body.scrollHeight + 12) + 'px' : '0px';
+    });
+  };
+  faqItems.forEach(item => {
+    item.querySelector('.faq-trigger').addEventListener('click', () => {
+      const wasOpen = item.classList.contains('open');
+      faqItems.forEach(other => other.classList.remove('open'));
+      if (!wasOpen) item.classList.add('open');
+      syncFaqHeights();
+    });
+  });
+  window.addEventListener('resize', syncFaqHeights);
+  syncFaqHeights();
+
+  // GitHub API Latest Release APK Auto-Detection
+  async function loadLatestApkRelease() {
+    const statusEl = document.getElementById('gh-status-text');
+    const dlBtn = document.getElementById('gh-download-btn');
+    const dlLabel = document.getElementById('gh-download-label');
+    const verEl = document.getElementById('gh-version-meta');
+    const sizeEl = document.getElementById('gh-size-meta');
+    const dateEl = document.getElementById('gh-date-meta');
+    try {
+      const res = await fetch('https://api.github.com/repos/majd7772233-a11y/MAlarm/releases/latest', {
+        headers: { 'Accept': 'application/vnd.github+json' }
+      });
+      if (!res.ok) throw new Error('No latest release');
+      const data = await res.json();
+      const tag = data.tag_name || data.name || '1.0.0';
+      verEl.textContent = `الإصدار: ${tag}`;
+      if (data.published_at) {
+        dateEl.textContent = 'تاريخ الإصدار: ' + new Date(data.published_at).toLocaleDateString('ar-YE');
+      }
+      const apk = Array.isArray(data.assets)
+        ? data.assets.find(a => a.name && a.name.toLowerCase().endsWith('.apk'))
+        : null;
+      if (apk && apk.browser_download_url) {
+        dlBtn.href = apk.browser_download_url;
+        dlLabel.textContent = `تحميل ${apk.name}`;
+        sizeEl.textContent = `الحجم: ${(apk.size / (1024 * 1024)).toFixed(1)} MB`;
+        statusEl.textContent = `آخر إصدار متاح الآن (${tag})`;
+      } else {
+        dlBtn.href = data.html_url || 'https://github.com/majd7772233-a11y/MAlarm/releases';
+        statusEl.textContent = `متاح على صفحة الإصدارات (${tag})`;
+      }
+    } catch (_) {
+      statusEl.textContent = 'جاهز للتحميل المباشر عبر GitHub Releases';
+      dlBtn.href = 'https://github.com/majd7772233-a11y/MAlarm/releases';
+    }
+  }
+  loadLatestApkRelease();
+
+  // Interactive Mega Footer Wordmark Gradient Tracking
+  const megaWordmark = document.getElementById('mega-wordmark');
+  if (megaWordmark) {
+    megaWordmark.addEventListener('pointermove', (e) => {
+      const r = megaWordmark.getBoundingClientRect();
+      megaWordmark.style.setProperty('--mx', (((e.clientX - r.left) / r.width) * 100).toFixed(1) + '%');
+      megaWordmark.style.setProperty('--my', (((e.clientY - r.top) / r.height) * 100).toFixed(1) + '%');
+    });
+  }
+
+  // =========================================================
+  // 9. XP & LEVEL GAUGE
+  // =========================================================
+  let xpPoints = 120;
+  const xpCtx = document.getElementById('xp-canvas').getContext('2d');
+  const levelFor = pts => { let l = 1; LEVEL_THRESHOLDS.forEach((v, i) => { if (pts >= v) l = i + 1; }); return Math.min(10, Math.max(1, l)); };
+  function drawXP() {
+    const lvl = levelFor(xpPoints), start = LEVEL_THRESHOLDS[lvl - 1], end = lvl >= 10 ? start : LEVEL_THRESHOLDS[lvl];
+    const prog = lvl >= 10 ? 1 : Math.min(1, Math.max(0, (xpPoints - start) / (end - start)));
+    xpCtx.clearRect(0, 0, 208, 208); xpCtx.lineWidth = 14; xpCtx.strokeStyle = 'rgba(255,255,255,0.1)';
+    xpCtx.beginPath(); xpCtx.arc(104, 104, 86, 0, Math.PI * 2); xpCtx.stroke();
+    const g = xpCtx.createLinearGradient(0, 0, 208, 208); g.addColorStop(0, '#FFD21E'); g.addColorStop(1, '#5AA2F5');
+    xpCtx.strokeStyle = g; xpCtx.lineCap = 'round'; xpCtx.beginPath(); xpCtx.arc(104, 104, 86, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * prog); xpCtx.stroke();
+    document.getElementById('xp-level-label').textContent = `المستوى ${lvl} من 10`;
+    document.getElementById('xp-points-val').textContent = xpPoints;
+    document.getElementById('xp-title-val').textContent = LEVEL_TITLES[lvl - 1];
+    document.getElementById('xp-next-hint').textContent = lvl >= 10 ? 'وصلت إلى أعلى مستوى!' : `متبقٍ ${end - xpPoints} نقطة للمستوى التالي`;
+  }
+  function addXP(d) { const prev = levelFor(xpPoints); xpPoints += d; drawXP(); if (levelFor(xpPoints) > prev) burstConfetti(); }
+  document.querySelectorAll('.xp-btn').forEach(b => b.addEventListener('click', () => addXP(Number(b.dataset.addXp))));
+  document.getElementById('xp-reset').addEventListener('click', () => { xpPoints = 0; drawXP(); });
+  drawXP();
+
+  // =========================================================
+  // 10. THEME, LANGUAGE & SCROLL REVEAL
+  // =========================================================
+  document.getElementById('theme-toggle').addEventListener('click', (e) => {
+    document.body.classList.toggle('light-mode');
+    e.currentTarget.innerHTML = document.body.classList.contains('light-mode') ? I.moon : I.sun;
+  });
+
+  // Mobile Menu Drawer Toggle
+  const mMenuBtn = document.getElementById('mobile-menu-btn');
+  const mMenu = document.getElementById('mobile-menu');
+  if (mMenuBtn && mMenu) {
+    mMenuBtn.addEventListener('click', () => {
+      const open = mMenu.classList.toggle('open');
+      mMenuBtn.innerHTML = open ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5 shrink-0" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>` : `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5 shrink-0" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>`;
+    });
+    document.querySelectorAll('.mobile-nav-link').forEach(link => {
+      link.addEventListener('click', () => {
+        mMenu.classList.remove('open');
+        mMenuBtn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-5 h-5 shrink-0" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>`;
+      });
+    });
+  }
+
+  // Interactive Cursor Spotlight glow on Glass Cards
+  document.addEventListener('pointermove', (e) => {
+    const card = e.target.closest('.glass, .glass-static');
+    if (!card) return;
+    const r = card.getBoundingClientRect();
+    card.style.setProperty('--cx', (e.clientX - r.left) + 'px');
+    card.style.setProperty('--cy', (e.clientY - r.top) + 'px');
+  });
+
+  let isAr = true;
+  const enStrings = {
+    brand_sub: 'Smart Alarm', nav_features: 'Features', nav_builder: 'Alarm Builder',
+    nav_challenges: 'Challenges (14)', nav_tools: 'Tools', nav_new: "What's New",
+    nav_progress: 'Awards', nav_download: 'Download APK', nav_faq: 'FAQ',
+    hero_badge: 'The Smart Alarm Built to End Oversleeping',
+    hero_t1: 'No more endless snoozing..', hero_t2: 'Wake up smarter with MAlarm',
+    cta_download: 'Download APK', cta_build: 'Build a Demo Alarm', cta_try: 'Try Challenges Live', cta_ring: 'Test Ring Screen!',
+    st_ch: 'Challenges', st_aw: 'Achievements', st_lv: 'Levels', st_off: 'Private & Offline',
+    clock_ctrl_title: 'Interactive 3D Alarm Clock',
+    clock_ctrl_hint: 'Drag to orbit from any angle, or click the clock to ring it!',
+    dial_classic: 'Classic', dial_neon: 'Neon', dial_gold: 'Gold Night',
+    clock_ring_btn: 'Ring the Clock Now'
+  };
+  const arStrings = {};
+  Object.keys(enStrings).forEach(k => { const el = document.querySelector(`[data-i18n="${k}"]`); if (el) arStrings[k] = el.textContent; });
+
+  document.getElementById('lang-toggle').addEventListener('click', (e) => {
+    isAr = !isAr;
+    document.documentElement.dir = isAr ? 'rtl' : 'ltr';
+    document.documentElement.lang = isAr ? 'ar' : 'en';
+    e.currentTarget.textContent = isAr ? 'EN' : 'عربي';
+    const dict = isAr ? arStrings : enStrings;
+    Object.keys(dict).forEach(k => { const el = document.querySelector(`[data-i18n="${k}"]`); if (el) el.textContent = dict[k]; });
+  });
+
+  const io = new IntersectionObserver(entries => entries.forEach(ent => { if (ent.isIntersecting) ent.target.classList.add('visible'); }), { threshold: 0.1 });
+  document.querySelectorAll('.reveal').forEach(el => io.observe(el));
+
+  window.addEventListener('load', initWebGL);
+})();
+</script>
+</body>
+</html>

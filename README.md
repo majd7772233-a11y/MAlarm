@@ -7,6 +7,7 @@
 - **اسم الحزمة:** `com.magd.malarm`
 - **المطوّر:** مجد أنور — `+967 735 465 673` — `majd7772233@gmail.com`
 - **الإصدار:** 1.0.0
+- **الموقع الرسمي:** [majd7772233-a11y.github.io/MAlarm](https://majd7772233-a11y.github.io/MAlarm/)
 
 ## المزايا
 
