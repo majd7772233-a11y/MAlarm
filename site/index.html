@@ -619,6 +619,7 @@
           </div>
 
           <button id="b-add" type="button" class="w-full btn-primary py-3 rounded-xl text-sm font-bold">+ إضافة إلى منبهاتي</button>
+          <p class="text-[11px] muted text-center pt-1" data-i18n="bld_sim_note">هذه محاكاة تفاعلية، ولا يتم إنشاء منبه فعلي على هاتفك.</p>
         </div>
 
         <div class="lg:col-span-7 glass-static rounded-3xl p-6">
@@ -1662,40 +1663,76 @@
   };
 
   function renderAlarms() {
-    alarmCountBadge.textContent = `${demoAlarms.length} منبهات`;
-    alarmListEl.innerHTML = demoAlarms.map(a => `
-      <div class="glass rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${a.enabled ? '' : 'opacity-50'}">
-        <div class="flex items-center gap-4">
-          <div class="font-mono text-2xl sm:text-3xl font-black">${a.time}</div>
-          <div>
-            <div class="font-extrabold text-sm">${a.label}</div>
-            <div class="flex flex-wrap gap-1.5 mt-1 text-[10px] font-bold">
-              <span class="px-2 py-0.5 rounded-lg" style="background:rgba(90,162,245,0.16); color:var(--accent);">${a.cat}</span>
-              <span class="px-2 py-0.5 rounded-lg" style="background:rgba(255,210,30,0.14); color:var(--points);">${chTitle(a.ch)}</span>
-              ${a.gradual ? '<span class="px-2 py-0.5 rounded-lg" style="background:rgba(88,214,141,0.14); color:var(--success);">رنين تدريجي</span>' : ''}
-            </div>
-          </div>
-        </div>
-        <div class="flex items-center gap-2">
-          <button data-test="${a.id}" class="test-ring-btn btn-primary px-3.5 py-2 rounded-xl text-xs font-bold">اختبار الرنين</button>
-          <button data-toggle="${a.id}" class="toggle-alarm-btn glass px-3 py-2 rounded-xl text-xs font-bold">${a.enabled ? 'مفعّل' : 'متوقف'}</button>
-          <button data-del="${a.id}" class="del-alarm-btn glass px-3 py-2 rounded-xl text-xs font-bold err">حذف</button>
-        </div>
-      </div>
-    `).join('');
+    alarmCountBadge.textContent = isAr ? `${demoAlarms.length} منبهات` : `${demoAlarms.length} alarms`;
+    alarmListEl.textContent = '';
 
-    alarmListEl.querySelectorAll('.test-ring-btn').forEach(b => b.addEventListener('click', () => {
-      const al = demoAlarms.find(x => x.id === Number(b.dataset.test));
-      if (al) openRingModal(al);
-    }));
-    alarmListEl.querySelectorAll('.toggle-alarm-btn').forEach(b => b.addEventListener('click', () => {
-      const al = demoAlarms.find(x => x.id === Number(b.dataset.toggle));
-      if (al) { al.enabled = !al.enabled; renderAlarms(); }
-    }));
-    alarmListEl.querySelectorAll('.del-alarm-btn').forEach(b => b.addEventListener('click', () => {
-      demoAlarms = demoAlarms.filter(x => x.id !== Number(b.dataset.del));
-      renderAlarms();
-    }));
+    const makeBadge = (text, bg, color) => {
+      const span = document.createElement('span');
+      span.className = 'px-2 py-0.5 rounded-lg';
+      span.style.background = bg;
+      span.style.color = color;
+      span.textContent = text;
+      return span;
+    };
+
+    demoAlarms.forEach(a => {
+      const row = document.createElement('div');
+      row.className = 'glass rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3' + (a.enabled ? '' : ' opacity-50');
+
+      const info = document.createElement('div');
+      info.className = 'flex items-center gap-4';
+
+      const timeEl = document.createElement('div');
+      timeEl.className = 'font-mono text-2xl sm:text-3xl font-black';
+      timeEl.textContent = a.time;
+
+      const meta = document.createElement('div');
+      const labelEl = document.createElement('div');
+      labelEl.className = 'font-extrabold text-sm';
+      labelEl.textContent = a.label;
+
+      const badges = document.createElement('div');
+      badges.className = 'flex flex-wrap gap-1.5 mt-1 text-[10px] font-bold';
+      badges.appendChild(makeBadge(a.cat, 'rgba(90,162,245,0.16)', 'var(--accent)'));
+      badges.appendChild(makeBadge(chTitle(a.ch), 'rgba(255,210,30,0.14)', 'var(--points)'));
+      if (a.gradual) {
+        badges.appendChild(makeBadge(isAr ? 'رنين تدريجي' : 'Gradual wake', 'rgba(88,214,141,0.14)', 'var(--success)'));
+      }
+
+      meta.appendChild(labelEl);
+      meta.appendChild(badges);
+      info.appendChild(timeEl);
+      info.appendChild(meta);
+
+      const actions = document.createElement('div');
+      actions.className = 'flex items-center gap-2';
+
+      const testBtn = document.createElement('button');
+      testBtn.type = 'button';
+      testBtn.className = 'test-ring-btn btn-primary px-3.5 py-2 rounded-xl text-xs font-bold';
+      testBtn.textContent = isAr ? 'اختبار الرنين' : 'Test Ring';
+      testBtn.addEventListener('click', () => openRingModal(a));
+
+      const toggleBtn = document.createElement('button');
+      toggleBtn.type = 'button';
+      toggleBtn.className = 'toggle-alarm-btn glass px-3 py-2 rounded-xl text-xs font-bold';
+      toggleBtn.textContent = a.enabled ? (isAr ? 'مفعّل' : 'On') : (isAr ? 'متوقف' : 'Off');
+      toggleBtn.addEventListener('click', () => { a.enabled = !a.enabled; renderAlarms(); });
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'del-alarm-btn glass px-3 py-2 rounded-xl text-xs font-bold err';
+      delBtn.textContent = isAr ? 'حذف' : 'Delete';
+      delBtn.addEventListener('click', () => { demoAlarms = demoAlarms.filter(x => x.id !== a.id); renderAlarms(); });
+
+      actions.appendChild(testBtn);
+      actions.appendChild(toggleBtn);
+      actions.appendChild(delBtn);
+
+      row.appendChild(info);
+      row.appendChild(actions);
+      alarmListEl.appendChild(row);
+    });
   }
   document.getElementById('b-add').addEventListener('click', () => {
     const t = document.getElementById('b-time').value || '06:30';
@@ -2475,6 +2512,7 @@
     bld_kicker: 'Hands-on demo',
     bld_title: 'Build a demo alarm & test how it rings!',
     bld_desc: 'Just like the real app: pick your time, challenge, and category, add it to your list, then tap Test Ring to experience the exact challenge you selected.',
+    bld_sim_note: 'This is an interactive simulation — no real alarm is created on your phone.',
     ch_kicker: 'Challenge Lab',
     ch_title: '14 smart ways to wake up — try 12 right here!',
     ch_desc: 'If you answer wrong, a fresh prompt appears automatically so you cannot rely on muscle memory while half-asleep.'
