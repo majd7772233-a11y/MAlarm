@@ -56,6 +56,24 @@ class StoreSchemaTest {
     }
 
     @Test
+    fun normaliseAndMigrationAssignStableUniqueUids() {
+        val legacy = listOf(Alarm(id = 1, hour = 6), Alarm(id = 2, hour = 7))
+        val migrated = StoreSchema.migrate(1, legacy, AppSettings(), ProgressData())
+        val uids = migrated.alarms.map { it.uid }
+        assertEquals(2, uids.toSet().size)
+        assertTrue(uids.all { it.isNotBlank() })
+
+        // Re-normalising an already migrated document preserves the same identities.
+        val again = StoreSchema.normaliseAlarms(migrated.alarms)
+        assertEquals(uids, again.map { it.uid })
+
+        // A newer alarm with a recycled numeric id gets a different uid.
+        val recycled = StoreSchema.normaliseAlarms(migrated.alarms + Alarm(id = 1, hour = 8))
+        assertEquals(3, recycled.map { it.uid }.toSet().size)
+        assertEquals(uids[0], recycled[0].uid)
+    }
+
+    @Test
     fun migrateFromCurrentSchemaIsUntouched() {
         val state = StoreSchema.migrate(
             StoreSchema.CURRENT_SCHEMA,
@@ -95,7 +113,7 @@ class StoreSchemaTest {
             (BackupCodec.importJson("{not json", gson) as BackupCodec.ImportResult.Failure).reason
         )
         val future = BackupCodec.exportJson(AppState(), gson, 0L)
-            .replace("\"schemaVersion\":1", "\"schemaVersion\":99")
+            .replace("\"schemaVersion\":${StoreSchema.CURRENT_SCHEMA}", "\"schemaVersion\":99")
         assertEquals(
             BackupCodec.Reason.UNSUPPORTED_SCHEMA,
             (BackupCodec.importJson(future, gson) as BackupCodec.ImportResult.Failure).reason

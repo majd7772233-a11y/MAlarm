@@ -50,7 +50,9 @@ data class Alarm(
     val enabled: Boolean = true,
     val skipNext: Boolean = false,
     val category: AlarmCategory? = AlarmCategory.GENERAL,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    /** Stable identity that is never reused when a numeric id is recycled. */
+    val uid: String = ""
 ) {
     val isRepeating: Boolean get() = repeatDays != 0
 

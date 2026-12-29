@@ -151,13 +151,18 @@ class AlarmRepository(context: Context) {
 
     fun getAlarm(id: Int): Alarm? = _state.value.alarms.firstOrNull { it.id == id }
 
+    /** Fresh identity that is never reused even when a deleted alarm's numeric id is recycled. */
+    private fun newAlarmUid(): String = java.util.UUID.randomUUID().toString()
+
     /** Adds (id == 0) or updates an alarm and evaluates achievements that depend on setting habits. */
     fun saveAlarm(alarm: Alarm): Alarm {
         val current = _state.value
         val isNew = alarm.id == 0
         val saved = if (isNew) {
             val nextId = (current.alarms.maxOfOrNull { it.id } ?: 0) + 1
-            alarm.copy(id = nextId, createdAt = System.currentTimeMillis())
+            alarm.copy(id = nextId, createdAt = System.currentTimeMillis(), uid = newAlarmUid())
+        } else if (alarm.uid.isBlank()) {
+            alarm.copy(uid = current.alarms.firstOrNull { it.id == alarm.id }?.uid ?: newAlarmUid())
         } else alarm
 
         // Night Owl (Phase 2): counted in recordSuccess() when an alarm is actually solved
@@ -171,7 +176,13 @@ class AlarmRepository(context: Context) {
     }
 
     fun updateAlarm(alarm: Alarm) {
-        update { st -> st.copy(alarms = st.alarms.map { if (it.id == alarm.id) alarm else it }) }
+        update { st ->
+            st.copy(alarms = st.alarms.map { existing ->
+                if (existing.id == alarm.id) {
+                    alarm.copy(uid = alarm.uid.ifBlank { existing.uid.ifBlank { newAlarmUid() } })
+                } else existing
+            })
+        }
     }
 
     fun setAlarmEnabled(id: Int, enabled: Boolean): Alarm? {

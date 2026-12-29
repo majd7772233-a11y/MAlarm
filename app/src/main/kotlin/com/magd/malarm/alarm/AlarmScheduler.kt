@@ -29,7 +29,7 @@ class AlarmScheduler(
         cancelRegular(alarm.id)
         if (!alarm.enabled) return
         val triggerAt = computeNextTrigger(alarm, System.currentTimeMillis()) ?: return
-        val pi = alarmPendingIntent(alarm.id, snooze = false)
+        val pi = alarmPendingIntent(alarm.id, snooze = false, alarmUid = alarm.uid)
         scheduleAt(triggerAt, pi)
         com.magd.malarm.widget.NextAlarmWidget.updateAll(context)
     }
@@ -51,7 +51,7 @@ class AlarmScheduler(
     fun scheduleSnooze(alarm: Alarm, minutes: Int, now: Long = System.currentTimeMillis()) {
         cancelSnooze(alarm.id)
         val triggerAt = now + minutes.coerceIn(1, 120) * 60_000L
-        scheduleAt(triggerAt, alarmPendingIntent(alarm.id, snooze = true))
+        scheduleAt(triggerAt, alarmPendingIntent(alarm.id, snooze = true, alarmUid = alarm.uid))
     }
 
     /** Call after the user solves the challenge. Schedules next repeat or disables one-time alarms. */
@@ -100,12 +100,13 @@ class AlarmScheduler(
         }
     }
 
-    private fun alarmPendingIntent(alarmId: Int, snooze: Boolean): PendingIntent {
+    private fun alarmPendingIntent(alarmId: Int, snooze: Boolean, alarmUid: String = ""): PendingIntent {
         val intent = Intent(context, AlarmReceiver::class.java).apply {
             action = if (snooze) ACTION_SNOOZE_RING else ACTION_ALARM_RING
             data = Uri.parse("malarm://alarm/$alarmId/${if (snooze) "snooze" else "regular"}")
             putExtra(EXTRA_ALARM_ID, alarmId)
             putExtra(EXTRA_IS_SNOOZE, snooze)
+            putExtra(EXTRA_ALARM_UID, alarmUid)
         }
         val requestCode = if (snooze) alarmId * 31 + 7919 else alarmId
         return PendingIntent.getBroadcast(
@@ -120,6 +121,7 @@ class AlarmScheduler(
         const val ACTION_ALARM_RING = "com.magd.malarm.action.ALARM_RING"
         const val ACTION_SNOOZE_RING = "com.magd.malarm.action.SNOOZE_RING"
         const val EXTRA_ALARM_ID = "alarm_id"
+        const val EXTRA_ALARM_UID = "alarm_uid"
         const val EXTRA_IS_SNOOZE = "is_snooze"
         const val EXTRA_FIRED_AT = "fired_at"
 

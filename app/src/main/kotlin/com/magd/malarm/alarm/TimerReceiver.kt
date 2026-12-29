@@ -29,6 +29,8 @@ object SystemTimer {
     const val KEY_SYSTEM_FINISHED = "timer_system_finished"
     const val KEY_TIMER_END_AT = "timer_end_at"
     const val KEY_TIMER_DURATION_MS = "timer_duration_ms"
+    const val KEY_TIMER_GENERATION = "timer_generation"
+    const val EXTRA_TIMER_GENERATION = "timer_generation"
     private const val REQUEST_CODE = 7717
     const val CHANNEL_ID = "malarm_timer"
     const val NOTIFICATION_ID = 7717
@@ -36,10 +38,19 @@ object SystemTimer {
     private fun prefs(context: Context) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    private fun pendingIntent(context: Context): PendingIntent {
+    /** Monotonic generation: every arm/cancel invalidates broadcasts from earlier timers. */
+    fun currentGeneration(context: Context): Long =
+        prefs(context).getLong(KEY_TIMER_GENERATION, 0L)
+
+    private fun writeGeneration(context: Context, generation: Long) {
+        prefs(context).edit().putLong(KEY_TIMER_GENERATION, generation).commit()
+    }
+
+    private fun pendingIntent(context: Context, generation: Long): PendingIntent {
         val intent = Intent(context, TimerReceiver::class.java).apply {
             action = ACTION_TIMER_FINISH
             data = android.net.Uri.parse("malarm://timer/finish")
+            putExtra(EXTRA_TIMER_GENERATION, generation)
         }
         return PendingIntent.getBroadcast(
             context,
@@ -51,7 +62,9 @@ object SystemTimer {
 
     private fun cancelArmedAlarm(context: Context) {
         val manager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        runCatching { manager.cancel(pendingIntent(context)) }
+        // PendingIntent equality ignores extras, so cancelling with the current generation
+        // cancels any armed intent sharing this static request code.
+        runCatching { manager.cancel(pendingIntent(context, currentGeneration(context))) }
     }
 
     /** Reads the persisted schedule/finish snapshot (A4 + terminal lifecycle fix). */
@@ -76,8 +89,19 @@ object SystemTimer {
     }
 
     fun schedule(context: Context, triggerAtWallClock: Long, durationMs: Long = -1L) {
+        val generation = currentGeneration(context) + 1
+        writeGeneration(context, generation)
+        writeSnapshot(
+            context,
+            SystemTimerSnapshot(
+                endAtWallMs = triggerAtWallClock,
+                durationMs = durationMs,
+                finishPending = false
+            ),
+            commit = true
+        )
         val manager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val pi = pendingIntent(context)
+        val pi = pendingIntent(context, generation)
         try {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || manager.canScheduleExactAlarms()) {
                 manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtWallClock, pi)
@@ -87,23 +111,17 @@ object SystemTimer {
         } catch (e: SecurityException) {
             manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtWallClock, pi)
         }
-        writeSnapshot(
-            context,
-            SystemTimerSnapshot(
-                endAtWallMs = triggerAtWallClock,
-                durationMs = durationMs,
-                finishPending = false
-            )
-        )
     }
 
     /**
-     * User paused/reset/dismissed the timer: cancel the armed alarm and clear BOTH schedule data
-     * and any pending finish event so a consumed finish can never reappear on next launch.
+     * User paused/reset/dismissed the timer: invalidate its generation, cancel the armed alarm
+     * and clear BOTH schedule data and any pending finish event so a consumed finish can never
+     * reappear on next launch.
      */
     fun cancel(context: Context) {
+        writeGeneration(context, currentGeneration(context) + 1)
         cancelArmedAlarm(context)
-        writeSnapshot(context, TimerLifecyclePolicy.afterCancel())
+        writeSnapshot(context, TimerLifecyclePolicy.afterCancel(), commit = true)
     }
 
     /** Persisted wall-clock end of the armed system timer, or null when none is armed. */
@@ -124,6 +142,7 @@ object SystemTimer {
             is BootTimerDecision.Arm ->
                 schedule(context, decision.triggerAtWallMs, snapshot.durationMs)
             BootTimerDecision.NoAction -> {
+                writeGeneration(context, currentGeneration(context) + 1)
                 cancelArmedAlarm(context)
                 if (snapshot.endAtWallMs != null || snapshot.durationMs >= 0L) {
                     writeSnapshot(
@@ -136,15 +155,30 @@ object SystemTimer {
     }
 
     /**
-     * Terminal fire transition used by [TimerReceiver]: cancels the armed alarm, clears schedule
-     * keys, persists the one-shot finish flag before any notification is posted, and returns
-     * true only for a real finish (stale/duplicate deliveries are ignored).
+     * Terminal fire transition used by [TimerReceiver]. Accepts the event only when its
+     * generation matches the currently armed timer and its end time has actually arrived; stale
+     * broadcasts from an earlier cancelled/replaced timer must never cancel the new one.
      */
-    fun markFired(context: Context): Boolean {
-        val (next, notify) = TimerLifecyclePolicy.onFire(restoreSnapshot(context))
+    fun markFired(
+        context: Context,
+        generation: Long,
+        nowWallMs: Long = System.currentTimeMillis()
+    ): Boolean {
+        val snapshot = restoreSnapshot(context)
+        if (TimerLifecyclePolicy.fireDecision(
+                snapshot,
+                expectedGeneration = currentGeneration(context),
+                actualGeneration = generation,
+                nowWallMs = nowWallMs
+            ) !is TimerFireDecision.Notify
+        ) return false
+        val (next, notify) = TimerLifecyclePolicy.onFire(snapshot)
+        if (!notify) return false
+        // Invalidate in-flight duplicates from this generation before cancelling and persisting.
+        writeGeneration(context, currentGeneration(context) + 1)
         cancelArmedAlarm(context)
         writeSnapshot(context, next, commit = true)
-        return notify
+        return true
     }
 
     /**
@@ -163,9 +197,10 @@ object SystemTimer {
 class TimerReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != SystemTimer.ACTION_TIMER_FINISH) return
+        val generation = intent.getLongExtra(SystemTimer.EXTRA_TIMER_GENERATION, -1L)
         // Terminal transition first (synchronously persisted): clears the schedule and raises
-        // the one-shot finish flag. Duplicate/late deliveries return false and stay silent.
-        if (!SystemTimer.markFired(context)) return
+        // the one-shot finish flag. Stale/duplicate deliveries return false and stay silent.
+        if (!SystemTimer.markFired(context, generation)) return
 
         val arabic = AlarmRepository(context.applicationContext)
             .state.value.settings.language == AppLanguage.AR

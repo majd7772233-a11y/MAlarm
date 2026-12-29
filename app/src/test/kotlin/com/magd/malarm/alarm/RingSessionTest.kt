@@ -1,5 +1,6 @@
 package com.magd.malarm.alarm
 
+import com.magd.malarm.data.Alarm
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -8,15 +9,21 @@ import org.junit.Test
 
 /**
  * Ring-session persistence + policy (audit A1): encode/decode round-trip, tolerance for junk
- * values a killed process might leave behind, and the duplicate/simultaneous alarm decision.
+ * values a killed process might leave behind, stable-uid identity checks, FIFO priority after
+ * process death, and the duplicate/simultaneous alarm decision.
  */
 class RingSessionTest {
+
+    private fun alarm(id: Int, uid: String, enabled: Boolean = true): Alarm =
+        Alarm(id = id, uid = uid, enabled = enabled)
 
     // ---------- Codec ----------
 
     @Test
     fun encodeDecodeRoundTrip() {
-        val session = RingSession(alarmId = 7, isSnooze = false, firedAt = 1_700_000_000_000L)
+        val session = RingSession(
+            alarmId = 7, isSnooze = false, firedAt = 1_700_000_000_000L, alarmUid = "uid-7"
+        )
         assertEquals(session, RingSessionCodec.decode(RingSessionCodec.encode(session)))
     }
 
@@ -32,49 +39,74 @@ class RingSessionTest {
         assertNull(RingSessionCodec.decode("7|false|notanumber"))
         assertNull(RingSessionCodec.decode("7|false|0"))
         assertNull(RingSessionCodec.decode("7|false"))
-        assertNull(RingSessionCodec.decode("7|false|123|extra"))
+        assertNull(RingSessionCodec.decode("7|false|123|uid|extra"))
     }
 
     @Test
-    fun decodeParsesSnoozeFlagStrictly() {
-        val snooze = RingSessionCodec.decode("12|true|555")
-        assertEquals(RingSession(alarmId = 12, isSnooze = true, firedAt = 555), snooze)
+    fun decodeParsesSnoozeFlagAndLegacyUidStrictly() {
+        val snooze = RingSessionCodec.decode("12|true|555|uid-12")
+        assertEquals(RingSession(alarmId = 12, isSnooze = true, firedAt = 555, alarmUid = "uid-12"), snooze)
         // Anything other than the literal "true" decodes as a regular session.
-        assertFalse(RingSessionCodec.decode("12|TRUE|555")!!.isSnooze)
-        assertFalse(RingSessionCodec.decode("12|1|555")!!.isSnooze)
+        assertFalse(RingSessionCodec.decode("12|TRUE|555|uid-12")!!.isSnooze)
+        assertFalse(RingSessionCodec.decode("12|1|555|uid-12")!!.isSnooze)
+        // 3-field rows written by earlier builds decode with a blank uid and cannot be promoted.
+        val legacy = RingSessionCodec.decode("12|true|555")
+        assertEquals("", legacy!!.alarmUid)
+        assertFalse(RingSessionPolicy.canRing(legacy, alarm(12, "uid-12")))
+    }
+
+    // ---------- Stable identity ----------
+
+    @Test
+    fun staleQueuedSessionNeverRingsNewAlarmThatRecycledItsNumericId() {
+        val queued = RingSession(alarmId = 8, isSnooze = false, firedAt = 1500L, alarmUid = "uid-B")
+        val deletedB = alarm(id = 8, uid = "uid-B", enabled = true)
+        val newC = alarm(id = 8, uid = "uid-C", enabled = true)
+
+        assertTrue(RingSessionPolicy.canRing(queued, deletedB))
+        // B was deleted and C reused id 8: the old queued session must be refused at promotion.
+        assertFalse(RingSessionPolicy.canRing(queued, newC))
+        assertFalse(RingSessionPolicy.canRing(queued, null))
+        // A session with an unverifiable (blank) uid is refused even if the id matches.
+        assertFalse(RingSessionPolicy.canRing(queued.copy(alarmUid = ""), deletedB))
+    }
+
+    @Test
+    fun disabledQueuedAlarmIsNeverPromoted() {
+        val queued = RingSession(alarmId = 8, isSnooze = false, firedAt = 1500L, alarmUid = "uid-B")
+        assertFalse(RingSessionPolicy.canRing(queued, alarm(8, "uid-B", enabled = false)))
     }
 
     // ---------- Policy ----------
 
     @Test
     fun sameSessionDeliveryIsRecognisedAsDuplicate() {
-        val current = RingSession(alarmId = 7, isSnooze = false, firedAt = 1000L)
+        val current = RingSession(7, false, 1000L, "uid-7")
         // Same alarm delivered twice (two pending intents racing): duplicate, do not restart.
         assertTrue(RingSessionPolicy.isSameSession(current, current.copy(firedAt = 2000L)))
         // Snooze of the same alarm is a different session: must restart ringing.
         assertFalse(RingSessionPolicy.isSameSession(current, current.copy(isSnooze = true)))
+        // A recycled id with a different uid is NOT the same session.
+        assertFalse(RingSessionPolicy.isSameSession(current, current.copy(alarmUid = "uid-7b")))
     }
 
     @Test
     fun simultaneousDifferentAlarmIsQueuedInsteadOfReplacingFirst() {
-        val current = RingSession(alarmId = 7, isSnooze = false, firedAt = 1000L)
-        val other = RingSession(alarmId = 8, isSnooze = false, firedAt = 1500L)
+        val current = RingSession(7, false, 1000L, "uid-7")
+        val other = RingSession(8, false, 1500L, "uid-8")
         assertFalse(RingSessionPolicy.isSameSession(current, other))
-        // The first ringing session is kept; the second is enqueued behind it (FIFO).
         assertEquals(
             RingSessionDisposition.ENQUEUE,
             RingSessionPolicy.disposition(current, emptyList(), other)
         )
         val queued = RingSessionQueue.enqueue(current, emptyList(), other)
         assertEquals(listOf(other), queued)
-        // Duplicate delivery of the same session or of a queued one is ignored.
         assertEquals(queued, RingSessionQueue.enqueue(current, queued, other.copy(firedAt = 9999L)))
         assertEquals(
             RingSessionDisposition.DUPLICATE,
             RingSessionPolicy.disposition(current, queued, other)
         )
-        // Promotion returns the head and leaves the rest in order.
-        val third = RingSession(alarmId = 9, isSnooze = false, firedAt = 2000L)
+        val third = RingSession(9, false, 2000L, "uid-9")
         val two = RingSessionQueue.enqueue(current, queued, third)
         val (head, rest) = RingSessionQueue.next(two)
         assertEquals(other, head)
@@ -82,8 +114,8 @@ class RingSessionTest {
     }
 
     @Test
-    fun nullCurrentSessionStartsImmediately() {
-        val incoming = RingSession(1, false, 1L)
+    fun nullCurrentSessionStartsImmediatelyWhenQueueIsEmpty() {
+        val incoming = RingSession(1, false, 1L, "uid-1")
         assertFalse(RingSessionPolicy.isSameSession(null, incoming))
         assertEquals(
             RingSessionDisposition.START,
@@ -92,10 +124,27 @@ class RingSessionTest {
     }
 
     @Test
+    fun persistedOldestSessionAlwaysOutranksNewRequestAfterServiceRestore() {
+        val older = RingSession(8, false, 1500L, "uid-8")
+        val newer = RingSession(9, false, 2000L, "uid-9")
+        // Service memory lost, queue survived: a new request must not jump the FIFO line.
+        assertEquals(
+            RingSessionDisposition.PROMOTE,
+            RingSessionPolicy.disposition(null, listOf(older), newer)
+        )
+        // Even a duplicate delivery of a queued session while current == null promotes the head.
+        assertEquals(
+            RingSessionDisposition.PROMOTE,
+            RingSessionPolicy.disposition(null, listOf(older, newer), newer.copy(firedAt = 9999L))
+        )
+        val (head, rest) = RingSessionQueue.next(listOf(older, newer))
+        assertEquals(older, head)
+        assertEquals(listOf(newer), rest)
+    }
+
+    @Test
     fun restoredSessionAfterProcessDeathIsSameSession() {
-        // Process killed while ringing → START_STICKY restart decodes the persisted session and
-        // must treat it as the same ongoing session, not a fresh one.
-        val persisted = RingSession(7, false, 1000L)
+        val persisted = RingSession(7, false, 1000L, "uid-7")
         val decoded = RingSessionCodec.decode(RingSessionCodec.encode(persisted))
         assertTrue(RingSessionPolicy.isSameSession(persisted, decoded!!))
     }
@@ -105,16 +154,16 @@ class RingSessionTest {
     @Test
     fun queueCodecRoundTripAndToleratesJunk() {
         val queue = listOf(
-            RingSession(8, false, 1500L),
-            RingSession(9, true, 2500L)
+            RingSession(8, false, 1500L, "uid-8"),
+            RingSession(9, true, 2500L, "uid-9")
         )
         assertEquals(queue, RingSessionCodec.decodeQueue(RingSessionCodec.encodeQueue(queue)))
         assertEquals(emptyList<RingSession>(), RingSessionCodec.decodeQueue(null))
         assertEquals(emptyList<RingSession>(), RingSessionCodec.decodeQueue(""))
         // Malformed entries are skipped instead of dropping the whole queue.
         assertEquals(
-            listOf(RingSession(8, false, 1500L)),
-            RingSessionCodec.decodeQueue("garbage;8|false|1500;0|false|1")
+            listOf(RingSession(8, false, 1500L, "uid-8")),
+            RingSessionCodec.decodeQueue("garbage;8|false|1500|uid-8;0|false|1")
         )
     }
 

@@ -17,6 +17,12 @@ sealed interface BootTimerDecision {
     data class Arm(val triggerAtWallMs: Long) : BootTimerDecision
 }
 
+/** Whether an incoming finish broadcast belongs to the currently armed timer generation. */
+sealed interface TimerFireDecision {
+    data object Ignore : TimerFireDecision
+    data object Notify : TimerFireDecision
+}
+
 /**
  * Terminal lifecycle rules for the system timer:
  * - Finishing cancels the schedule, clears end/duration and raises [SystemTimerSnapshot.finishPending]
@@ -39,6 +45,27 @@ object TimerLifecyclePolicy {
             finishPending = snapshot.finishPending || shouldNotify
         )
         return next to shouldNotify
+    }
+
+    /**
+     * Guards against stale broadcasts carrying the same static PendingIntent request code.
+     * A finish is accepted only when the broadcast's generation matches the armed generation,
+     * the timer has not already finished, and its end time is no longer in the future.
+     */
+    fun fireDecision(
+        snapshot: SystemTimerSnapshot,
+        expectedGeneration: Long,
+        actualGeneration: Long,
+        nowWallMs: Long,
+        dueSlackMs: Long = 0L
+    ): TimerFireDecision {
+        if (expectedGeneration <= 0L || actualGeneration != expectedGeneration) {
+            return TimerFireDecision.Ignore
+        }
+        val endAt = snapshot.endAtWallMs
+        if (snapshot.finishPending || endAt == null || endAt <= 0L) return TimerFireDecision.Ignore
+        if (endAt > nowWallMs + dueSlackMs) return TimerFireDecision.Ignore
+        return TimerFireDecision.Notify
     }
 
     /** Marks the finish event consumed; all scheduling data stays cleared. */

@@ -68,9 +68,15 @@ class AlarmRingService : Service() {
             }
             ACTION_START -> {
                 val alarmId = intent.getIntExtra(AlarmScheduler.EXTRA_ALARM_ID, -1)
+                val alarmUid = intent.getStringExtra(AlarmScheduler.EXTRA_ALARM_UID).orEmpty()
                 val isSnooze = intent.getBooleanExtra(AlarmScheduler.EXTRA_IS_SNOOZE, false)
                 val firedAt = intent.getLongExtra(AlarmScheduler.EXTRA_FIRED_AT, System.currentTimeMillis())
-                handleIncomingSession(RingSession(alarmId, isSnooze, firedAt))
+                handleIncomingSession(RingSession(alarmId, isSnooze, firedAt, alarmUid))
+                if (currentSession == null) {
+                    // Even if this incoming session could not start, an older persisted queued
+                    // session may still be valid — never let a fresh request jump ahead of it.
+                    promoteQueuedSessions()
+                }
                 if (currentSession == null) {
                     stopForegroundAndClear()
                     stopSelf()
@@ -108,8 +114,14 @@ class AlarmRingService : Service() {
                 // current notification and still satisfy the startForegroundService contract.
                 ensureForegroundNotification()
             }
+            RingSessionDisposition.PROMOTE -> {
+                // Service memory was lost while queued sessions remained on disk: always serve
+                // the oldest queued session first, whether the new request is a duplicate or not.
+                promoteQueuedSessions()
+                ensureForegroundNotification()
+            }
             RingSessionDisposition.ENQUEUE -> {
-                if (app.repository.getAlarm(session.alarmId) == null) {
+                if (!RingSessionPolicy.canRing(session, app.repository.getAlarm(session.alarmId))) {
                     ensureForegroundNotification()
                     return
                 }
@@ -139,7 +151,11 @@ class AlarmRingService : Service() {
             next ?: return false
             pendingSessions = remaining.toMutableList()
             persistQueue()
-            if (app.repository.getAlarm(next.alarmId) == null) continue
+            val alarm = app.repository.getAlarm(next.alarmId)
+            if (!RingSessionPolicy.canRing(next, alarm)) {
+                Log.i(TAG, "skipping stale/disabled queued session alarmId=${next.alarmId}")
+                continue
+            }
             if (startRingingSession(next, launchUi = true)) return true
         }
     }
@@ -151,8 +167,9 @@ class AlarmRingService : Service() {
     private fun startRingingSession(session: RingSession, launchUi: Boolean): Boolean {
         val app = application as MAlarmApp
         val alarm = app.repository.getAlarm(session.alarmId)
-        if (alarm == null) {
-            // Alarm was deleted while the delivery was in flight; never ring a ghost.
+        if (alarm == null || !RingSessionPolicy.canRing(session, alarm)) {
+            // Alarm was deleted/disabled while the delivery was in flight, or its stable uid no
+            // longer matches (numeric id recycled): never ring a ghost or an unrelated alarm.
             clearPersistedSession()
             return false
         }
@@ -362,10 +379,17 @@ class AlarmRingService : Service() {
          * so the caller — [AlarmReceiver] — can show a missed-ring notice and reschedule
          * repeating alarms instead of silently dropping the occurrence (audit A1b/A2b).
          */
-        fun start(context: Context, alarmId: Int, isSnooze: Boolean, firedAt: Long): Boolean {
+        fun start(
+            context: Context,
+            alarmId: Int,
+            alarmUid: String,
+            isSnooze: Boolean,
+            firedAt: Long
+        ): Boolean {
             val intent = Intent(context, AlarmRingService::class.java).apply {
                 action = ACTION_START
                 putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
+                putExtra(AlarmScheduler.EXTRA_ALARM_UID, alarmUid)
                 putExtra(AlarmScheduler.EXTRA_IS_SNOOZE, isSnooze)
                 putExtra(AlarmScheduler.EXTRA_FIRED_AT, firedAt)
             }

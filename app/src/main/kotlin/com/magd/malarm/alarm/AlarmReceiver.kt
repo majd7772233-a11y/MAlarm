@@ -15,6 +15,10 @@ class AlarmReceiver : BroadcastReceiver() {
         val isSnooze = intent.getBooleanExtra(AlarmScheduler.EXTRA_IS_SNOOZE, false)
         val alarm = repo.getAlarm(alarmId) ?: return
         if (!alarm.enabled) return
+        // A stale PendingIntent from a deleted alarm must not ring a newer alarm that recycled
+        // its numeric id. Legacy broadcasts without a uid extra stay accepted during migration.
+        val alarmUid = intent.getStringExtra(AlarmScheduler.EXTRA_ALARM_UID)
+        if (!alarmUid.isNullOrBlank() && alarmUid != alarm.uid) return
 
         if (!isSnooze && alarm.skipNext && alarm.isRepeating) {
             val updated = alarm.copy(skipNext = false)
@@ -31,7 +35,13 @@ class AlarmReceiver : BroadcastReceiver() {
         }
 
         repo.recordAlarmFired(alarm.id)
-        val started = AlarmRingService.start(context, alarm.id, isSnooze, System.currentTimeMillis())
+        val started = AlarmRingService.start(
+            context,
+            alarm.id,
+            alarm.uid,
+            isSnooze,
+            System.currentTimeMillis()
+        )
         if (!started) {
             // The service may never have entered onStartCommand (startForegroundService refused),
             // so its own failure notice never ran: always persist the missed-ring notice here,

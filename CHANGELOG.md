@@ -4,6 +4,22 @@ All notable changes to MAlarm are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.2] - 2026-12-29
+
+### Fixed
+- Ring sessions now bind to a stable, never-reused `Alarm.uid` (schema v2 migration + normalisation
+  on load and import) instead of the recyclable numeric id. A stale queued session and a stale
+  alarm PendingIntent can no longer ring a newer alarm that reused its id; disabled or unverifiable
+  sessions are skipped before ringing.
+- Persisted FIFO queue always takes priority after service/process restoration: `PROMOTE` handles
+  both fresh and duplicate incoming requests when there is no in-memory active session, so no
+  request can jump ahead of an older queued alarm.
+- System timer broadcasts carry a monotonic generation extra and are accepted only when the
+  generation matches and the end time has arrived, preventing a stale broadcast from cancelling a
+  newly armed timer after cancel/reschedule.
+- Unit test suite expanded to 124 tests covering uid recycling, disabled alarms, FIFO promotion,
+  and timer fire generation/due-time guards.
+
 ## [1.0.1] - 2026-12-29
 
 ### Fixed
@@ -49,5 +65,6 @@ First public release.
 - Official site in `site/`, deployed to GitHub Pages by GitHub Actions
 - Unit test suite (107 tests)
 
+[1.0.2]: https://github.com/majd7772233-a11y/MAlarm/releases/tag/v1.0.2
 [1.0.1]: https://github.com/majd7772233-a11y/MAlarm/releases/tag/v1.0.1
 [1.0.0]: https://github.com/majd7772233-a11y/MAlarm/releases/tag/v1.0.0

@@ -90,4 +90,44 @@ class TimerLifecycleTest {
             TimerLifecyclePolicy.bootDecision(cancelled, nowWallMs = 9_000L)
         )
     }
+
+    @Test
+    fun fireDecisionAcceptsOnlyMatchingGenerationAfterEndTime() {
+        val armed = SystemTimerSnapshot(endAtWallMs = 10_000L, durationMs = 60_000L, finishPending = false)
+        assertEquals(
+            TimerFireDecision.Notify,
+            TimerLifecyclePolicy.fireDecision(
+                armed, expectedGeneration = 3L, actualGeneration = 3L, nowWallMs = 10_050L
+            )
+        )
+        // Old broadcast delivered concurrently with cancel + new schedule: its generation is stale.
+        assertEquals(
+            TimerFireDecision.Ignore,
+            TimerLifecyclePolicy.fireDecision(
+                armed, expectedGeneration = 4L, actualGeneration = 3L, nowWallMs = 10_050L
+            )
+        )
+        // A broadcast whose end time is still in the future is not due yet.
+        assertEquals(
+            TimerFireDecision.Ignore,
+            TimerLifecyclePolicy.fireDecision(
+                armed, expectedGeneration = 3L, actualGeneration = 3L, nowWallMs = 9_000L
+            )
+        )
+        // Uninitialised generation must never accept a stray broadcast.
+        assertEquals(
+            TimerFireDecision.Ignore,
+            TimerLifecyclePolicy.fireDecision(
+                armed, expectedGeneration = 0L, actualGeneration = 0L, nowWallMs = 10_050L
+            )
+        )
+        // Already-finished timer ignores any further broadcast.
+        assertEquals(
+            TimerFireDecision.Ignore,
+            TimerLifecyclePolicy.fireDecision(
+                armed.copy(finishPending = true),
+                expectedGeneration = 3L, actualGeneration = 3L, nowWallMs = 10_050L
+            )
+        )
+    }
 }

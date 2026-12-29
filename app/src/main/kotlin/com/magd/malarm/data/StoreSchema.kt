@@ -17,8 +17,8 @@ package com.magd.malarm.data
  */
 object StoreSchema {
 
-    /** Current on-disk model version. Bump together with a new step in [migrate]. */
-    const val CURRENT_SCHEMA = 1
+    /** Current on-disk model version. v2 adds the stable alarm uid. */
+    const val CURRENT_SCHEMA = 2
 
     /** Schema 0 = pre-versioning legacy documents (no stamp). */
     const val LEGACY_SCHEMA = 0
@@ -42,6 +42,10 @@ object StoreSchema {
                     s = normaliseSettings(s)
                     p = normaliseProgress(p)
                 }
+                1 -> {
+                    // v1 -> v2: assign stable never-reused alarm uids.
+                    a = normaliseAlarms(a)
+                }
                 else -> {
                     // Future step placeholder: normalise defensively rather than fail.
                     a = normaliseAlarms(a)
@@ -62,6 +66,7 @@ object StoreSchema {
      */
     fun normaliseAlarms(raw: List<Alarm>): List<Alarm> {
         val usedIds = mutableSetOf<Int>()
+        val usedUids = mutableSetOf<String>()
         var nextFree = (raw.maxOfOrNull { it.id } ?: 0) + 1
         return raw.map { a ->
             var id = a.id
@@ -69,8 +74,14 @@ object StoreSchema {
                 id = nextFree++
             }
             usedIds += id
+            // Legacy rows have no uid: give each one a fresh, never-reused identity so ring
+            // sessions can bind to an identity independent of the recyclable numeric id.
+            val uid = a.uid.takeIf { it.isNotBlank() && it !in usedUids }
+                ?: java.util.UUID.randomUUID().toString().also { usedUids += it }
+            usedUids += uid
             Alarm(
                 id = id,
+                uid = uid,
                 hour = a.hour.coerceIn(0, 23),
                 minute = a.minute.coerceIn(0, 59),
                 label = a.label ?: "",
@@ -163,8 +174,10 @@ object BackupCodec {
             settings = envelope.settings ?: AppSettings(),
             progress = envelope.progress ?: ProgressData()
         )
+        // An export written by 1.0.x has schemaVersion 1 (or a 2-stamp with no uid field);
+        // normalise after migration so every imported alarm owns a stable, unique uid.
         return ImportResult.Success(
-            state = migrated,
+            state = migrated.copy(alarms = StoreSchema.normaliseAlarms(migrated.alarms)),
             history = (envelope.history ?: emptyList()).sortedByDescending { it.at }.take(AlarmHistory.MAX_EVENTS)
         )
     }
