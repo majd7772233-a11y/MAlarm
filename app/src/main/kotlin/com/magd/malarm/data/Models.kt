@@ -21,8 +21,8 @@ enum class ThemeMode { DARK, LIGHT, SYSTEM }
 object RepeatDays {
     const val NONE = 0
     const val EVERY_DAY = 0b1111111
-    const val WEEKDAYS = 0b0111110 // Mon-Fri
-    const val WEEKEND = 0b1000001 // Sun + Sat
+    const val WEEKDAYS = 0b0011111 // Sun-Thu (Arab work week)
+    const val WEEKEND = 0b1100000 // Fri + Sat
 
     fun bitForCalendarDay(calendarDay: Int): Int = 1 shl (calendarDay - 1)
     fun isSet(mask: Int, displayIndex: Int): Boolean = (mask and (1 shl displayIndex)) != 0

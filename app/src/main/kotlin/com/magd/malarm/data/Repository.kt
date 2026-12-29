@@ -363,6 +363,12 @@ class AlarmRepository(context: Context) {
             return false
         }
         update { result.state }
+        if (result.state.alarms.isEmpty()) {
+            // Deliberate import of an empty alarm list: mirror it into the last-good backup,
+            // exactly like deleteAlarm() does for the last alarm. Otherwise the empty-means-loss
+            // load rule would resurrect the pre-import alarms on the next launch (finding A1).
+            prefs.edit().putString(KEY_ALARMS_BACKUP, gson.toJson(emptyList<Alarm>())).apply()
+        }
         _history.value = result.history
         prefs.edit().putString(KEY_HISTORY, gson.toJson(result.history)).apply()
         return true

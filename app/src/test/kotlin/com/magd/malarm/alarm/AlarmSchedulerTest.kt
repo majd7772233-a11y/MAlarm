@@ -54,20 +54,28 @@ class AlarmSchedulerTest {
 
     @Test
     fun weekdayAlarmSkipsWeekend() {
-        // 2026-03-06 is Friday, 2026-03-09 is Monday
+        // Arab work week: Sun-Thu. 2026-03-05 Thu, 03-06 Fri, 03-07 Sat, 03-08 Sun.
         val weekdays = alarm(7, 0, RepeatDays.WEEKDAYS)
-        assertEquals(at(9, 7, 0), AlarmScheduler.computeNextTrigger(weekdays, at(6, 8, 0)))
-        assertEquals(at(9, 7, 0), AlarmScheduler.computeNextTrigger(weekdays, at(7, 6, 0)))
-        assertEquals(at(6, 7, 0), AlarmScheduler.computeNextTrigger(weekdays, at(6, 6, 0)))
+        // Friday 08:00 -> Sunday 07:00 (skips Fri+Sat)
+        assertEquals(at(8, 7, 0), AlarmScheduler.computeNextTrigger(weekdays, at(6, 8, 0)))
+        // Saturday 06:00 -> Sunday 07:00
+        assertEquals(at(8, 7, 0), AlarmScheduler.computeNextTrigger(weekdays, at(7, 6, 0)))
+        // Thursday 06:00 -> same Thursday 07:00
+        assertEquals(at(5, 7, 0), AlarmScheduler.computeNextTrigger(weekdays, at(5, 6, 0)))
+        // Friday 06:00 -> Sunday (Friday is weekend in the Arab week)
+        assertEquals(at(8, 7, 0), AlarmScheduler.computeNextTrigger(weekdays, at(6, 6, 0)))
     }
 
     @Test
     fun weekendAlarmSkipsWeekdays() {
-        // Saturday is 2026-03-07, Sunday is 2026-03-08, next Saturday is 2026-03-14
+        // Arab weekend Fri+Sat. 2026-03-06 Fri, 03-07 Sat, 03-08 Sun, next Fri 03-13.
         val weekend = alarm(8, 30, RepeatDays.WEEKEND)
+        // Friday 09:00 -> Saturday 08:30
         assertEquals(at(7, 8, 30), AlarmScheduler.computeNextTrigger(weekend, at(6, 9, 0)))
-        assertEquals(at(8, 8, 30), AlarmScheduler.computeNextTrigger(weekend, at(7, 9, 0)))
-        assertEquals(at(14, 8, 30), AlarmScheduler.computeNextTrigger(weekend, at(8, 9, 0)))
+        // Saturday 09:00 -> next Friday 08:30
+        assertEquals(at(13, 8, 30), AlarmScheduler.computeNextTrigger(weekend, at(7, 9, 0)))
+        // Sunday 09:00 -> next Friday 08:30
+        assertEquals(at(13, 8, 30), AlarmScheduler.computeNextTrigger(weekend, at(8, 9, 0)))
     }
 
     @Test
@@ -117,17 +125,17 @@ class AlarmSchedulerTest {
         assertEquals(1 shl 0, RepeatDays.bitForCalendarDay(Calendar.SUNDAY))
         assertEquals(1 shl 1, RepeatDays.bitForCalendarDay(Calendar.MONDAY))
         assertEquals(1 shl 6, RepeatDays.bitForCalendarDay(Calendar.SATURDAY))
-        // WEEKDAYS = Mon..Fri = Calendar.SUNDAY+1 .. SATURDAY-1
+        // WEEKDAYS = Sun..Thu, WEEKEND = Fri+Sat (Arab week, matches the site templates)
         for (calDay in Calendar.SUNDAY..Calendar.SATURDAY) {
             val bit = RepeatDays.bitForCalendarDay(calDay)
-            val weekday = calDay in Calendar.MONDAY..Calendar.FRIDAY
+            val weekday = calDay in Calendar.SUNDAY..Calendar.THURSDAY
             assertEquals(weekday, (RepeatDays.WEEKDAYS and bit) != 0)
-            val weekend = calDay == Calendar.SUNDAY || calDay == Calendar.SATURDAY
+            val weekend = calDay == Calendar.FRIDAY || calDay == Calendar.SATURDAY
             assertEquals(weekend, (RepeatDays.WEEKEND and bit) != 0)
             assertEquals(true, (RepeatDays.EVERY_DAY and bit) != 0)
         }
-        assertEquals(0b0111110, RepeatDays.WEEKDAYS)
-        assertEquals(0b1000001, RepeatDays.WEEKEND)
+        assertEquals(0b0011111, RepeatDays.WEEKDAYS)
+        assertEquals(0b1100000, RepeatDays.WEEKEND)
         assertEquals(0b1111111, RepeatDays.EVERY_DAY)
     }
 }

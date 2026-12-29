@@ -158,7 +158,8 @@ private fun MainContent(app: MAlarmApp, state: AppState) {
             if (running && remainingMs > 0L) {
                 com.magd.malarm.alarm.SystemTimer.schedule(
                     context,
-                    System.currentTimeMillis() + remainingMs
+                    System.currentTimeMillis() + remainingMs,
+                    remainingMs
                 )
             } else {
                 com.magd.malarm.alarm.SystemTimer.cancel(context)
@@ -167,6 +168,15 @@ private fun MainContent(app: MAlarmApp, state: AppState) {
     }
     // If the system timer fired while the app was away, surface the finished state on return.
     LaunchedEffect(Unit) {
+        // Restore an armed countdown after process death (finding A4), unless the system
+        // timer already fired — then surface the finished state instead.
+        val endAt = com.magd.malarm.alarm.SystemTimer.restoreEndAt(context)
+        if (endAt != null && !timer.running && !timer.finished) {
+            timer.restoreFromSystem(
+                endAtWallMs = endAt,
+                totalDurationMs = com.magd.malarm.alarm.SystemTimer.restoreDurationMs(context)
+            )
+        }
         if (com.magd.malarm.alarm.SystemTimer.consumeSystemFinished(context)) {
             timer.markFinishedFromSystem()
         }
@@ -375,7 +385,12 @@ private fun MainContent(app: MAlarmApp, state: AppState) {
                         MainTab.ACHIEVEMENTS -> AchievementsScreen(state = state, now = now)
                         MainTab.SETTINGS -> SettingsScreen(
                             state = state,
-                            onUpdateSettings = { app.repository.updateSettings(it) },
+                            onUpdateSettings = { settings ->
+                                app.repository.updateSettings(settings)
+                                // Widget mirrors app settings (finding A5): language, theme and
+                                // 12/24h changes must show on the widget immediately.
+                                com.magd.malarm.widget.NextAlarmWidget.updateAll(context)
+                            },
                             onClearStats = { app.repository.clearStatistics() },
                             onOpenAbout = { aboutOpen = true },
                             onExportJson = { app.repository.exportStateJson() },

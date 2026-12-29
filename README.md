@@ -89,7 +89,7 @@ $env:JAVA_HOME = 'D:\Tools\Languages\Java\21'
 
 - حزمة التطوير: `app/build/outputs/apk/debug/app-debug.apk`
 - حزمة الإصدار الموقّعة: `dist/MAlarm-1.0.0.apk` (أو `app/build/outputs/apk/release/app-release.apk`)
-- توقيع الإصدار: يقرأ `app/build.gradle.kts` ملف `../Resource/Key Store/signing.properties` (المفتاح وكلماته تبقى خارج المشروع ولا تُخزَّن هنا)؛ وعند غيابه يسقط البناء إلى مفتاح debug المحلي.
+- توقيع الإصدار: يقرأ `app/build.gradle.kts` ملف `../Resource/Key Store/signing.properties` (المفتاح وكلماته تبقى خارج المشروع ولا تُخزَّن هنا)؛ وعند غياب أيٍّ منها يفشل بناء Release برسالة واضحة ولا يُستخدم مفتاح debug أبداً (يبقى بناء Debug والاختبارات عاملة بدونه).
 - تثبيت: `adb install -r dist/MAlarm-1.0.0.apk`
 
 ## بنية المشروع
@@ -99,22 +99,24 @@ app/src/main/kotlin/com/magd/malarm/
 ├── MAlarmApp.kt                 # Application: repository + scheduler + objetivo
 ├── MainActivity.kt              # الواجهة الرئيسية (5 تبويبات: المنبهات، الأدوات، الإحصائيات، الإنجازات، الإعدادات + المحرر + FAB + منبهات سريعة)
 ├── RingActivity.kt              # شاشة الرنين فوق شاشة القفل
-├── data/                        # Models, Progress/الإنجازات, Repository (SharedPreferences + Gson)
-├── alarm/                       # AlarmScheduler, AlarmReceiver, AlarmRingService, AlarmSoundPlayer
-├── challenge/Challenges.kt      # مولّد ومصحّحات التحديات الـ12
+├── data/                        # Models, Progress/الإنجازات, Repository (SharedPreferences + Gson), Schema/النسخ الاحتياطي/القوالب/السجل
+├── alarm/                       # AlarmScheduler, AlarmReceiver, AlarmRingService, AlarmSoundPlayer, SystemTimer/TimerReceiver
+├── challenge/Challenges.kt      # مولّد ومصحّحات التحديات الـ14
+├── tools/                       # ToolStates/ToolMath (ساعة الإيقاف، المؤقّت، حاسبة النوم)
+├── widget/                      # ويدجت المنبه القادم في الشاشة الرئيسية
 └── ui/                          # Strings (AR/EN), theme, Components, screens/
-app/src/test/kotlin/com/magd/malarm/   # 62 اختبار JUnit
-replica/                         # توثيق إعادة بناء التطبيق (recon, features, design, ...)
-production/qa/evidence/          # لقطات شاشة الاختبار الفعلي
+app/src/test/kotlin/com/magd/malarm/   # 112 اختبار JUnit
+site/                            # الموقع التعريفي الرسمي (يُنشر عبر GitHub Pages)
+.github/workflows/               # نشر الموقع تلقائياً عند كل Push إلى main
 ```
 
 ## الاختبارات
 
-62 اختبار وحدة (JUnit 4) تغطي:
+112 اختبار وحدة (JUnit 4) تغطي:
 - حساب موعد الرنين التالي (اليوم/غداً/أيام مخصصة/عطلة نهاية الأسبوع/منتصف الليل).
 - المستويات، التقدّم، السلاسل اليومية، وأفضل سلسلة بلا غفوة.
 - الإنجازات والتقدّم المحدود بالهدف.
-- توليد التحديات الـ12 والتحقق من صحتها لكل مستوى ولغة، وتدوير الأسئلة عند الخطأ.
+- توليد التحديات الـ14 والتحقق من صحتها لكل مستوى ولغة، وتدوير الأسئلة عند الخطأ.
 - رياضيات الأدوات (المؤقت، ساعة الإيقاف، اقتراحات النوم) والنصوص.
 
 ## الخصوصية

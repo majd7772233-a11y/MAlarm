@@ -12,9 +12,6 @@ import com.magd.malarm.R
 import com.magd.malarm.alarm.AlarmScheduler
 import com.magd.malarm.data.AlarmRepository
 import com.magd.malarm.data.AppLanguage
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 /**
  * Home-screen widget showing the next alarm (Phase 3). Read-only and lightweight: it opens
@@ -37,7 +34,8 @@ class NextAlarmWidget : AppWidgetProvider() {
 
         private fun updateWidget(context: Context, manager: AppWidgetManager, widgetId: Int) {
             val repo = AlarmRepository(context.applicationContext)
-            val arabic = repo.state.value.settings.language == AppLanguage.AR
+            val settings = repo.state.value.settings
+            val arabic = settings.language == AppLanguage.AR
             val now = System.currentTimeMillis()
             val next = repo.state.value.alarms
                 .filter { it.enabled && !it.skipNext }
@@ -57,11 +55,16 @@ class NextAlarmWidget : AppWidgetProvider() {
                 )
             } else {
                 val (alarm, triggerAt) = next
-                val format = SimpleDateFormat("HH:mm", Locale.US)
-                views.setTextViewText(R.id.widget_time, format.format(Date(triggerAt)))
+                // Honour the app's own clock format instead of always showing 24h (finding A5).
+                views.setTextViewText(
+                    R.id.widget_time,
+                    com.magd.malarm.data.TimeUtils.formatClock(alarm, settings.use24Hour, arabic)
+                )
+                val remaining = com.magd.malarm.data.TimeUtils.formatCountdown(triggerAt - now, arabic)
+                val label = alarm.label.ifBlank { if (arabic) "منبه" else "Alarm" }
                 views.setTextViewText(
                     R.id.widget_label,
-                    alarm.label.ifBlank { if (arabic) "منبه" else "Alarm" }
+                    if (arabic) "$label · بعد $remaining" else "$label · in $remaining"
                 )
             }
 

@@ -91,7 +91,10 @@ class AlarmRingService : Service() {
         persistSession(session)
 
         val notification = buildNotification(alarm, session.isSnooze, session.firedAt)
-        val started = runCatching {
+        // Either path succeeding counts as started (finding A2): Result.onFailure does NOT
+        // turn the original result into success when the fallback works, so evaluate both
+        // attempts independently and only fail when both fail.
+        val primaryStarted = runCatching {
             ServiceCompat.startForeground(
                 this,
                 NOTIFICATION_ID,
@@ -100,7 +103,9 @@ class AlarmRingService : Service() {
             )
         }.onFailure { t ->
             Log.e(TAG, "startForeground failed, retrying legacy path", t)
-            runCatching { startForeground(NOTIFICATION_ID, notification) }
+        }.isSuccess
+        val started = primaryStarted || runCatching {
+            startForeground(NOTIFICATION_ID, notification)
         }.isSuccess
         if (!started) {
             onForegroundStartFailed(alarm, session)
@@ -140,6 +145,13 @@ class AlarmRingService : Service() {
         app.repository.markRingStartFailed()
         if (alarm.isRepeating) {
             runCatching { app.scheduler.schedule(alarm) }
+        } else {
+            // One-time alarm: its only occurrence was consumed by this failed start. Disable it
+            // so the UI never shows an enabled alarm with no PendingIntent behind it (finding A3);
+            // the missed-ring notice above explains what happened.
+            runCatching {
+                app.repository.updateAlarm(alarm.copy(enabled = false, skipNext = false))
+            }
         }
         stopSelf()
     }

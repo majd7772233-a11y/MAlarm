@@ -144,6 +144,24 @@ class TimerState(
         systemTimerHook?.invoke(false, remainingWhenPausedMs)
     }
 
+    /**
+     * Restores a countdown armed before process death / reboot from its persisted wall-clock
+     * end (finding A4). Overdue timers finish immediately; future ones resume counting.
+     * Does not invoke [systemTimerHook] — the system alarm is already armed.
+     */
+    fun restoreFromSystem(endAtWallMs: Long, totalDurationMs: Long, nowWallMs: Long = System.currentTimeMillis()) {
+        val remaining = endAtWallMs - nowWallMs
+        if (remaining <= 0L) {
+            markFinishedFromSystem()
+            return
+        }
+        durationMs = if (totalDurationMs > 0L) totalDurationMs else remaining
+        remainingWhenPausedMs = remaining
+        endAtMs = now() + remaining
+        running = true
+        finished = false
+    }
+
     /** Marks the timer finished because the system alarm fired (Phase 3). */
     fun markFinishedFromSystem() {
         running = false

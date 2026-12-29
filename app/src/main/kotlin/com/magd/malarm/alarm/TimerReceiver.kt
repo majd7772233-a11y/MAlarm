@@ -23,6 +23,8 @@ object SystemTimer {
     const val ACTION_TIMER_FINISH = "com.magd.malarm.action.TIMER_FINISH"
     const val PREFS = "malarm_store"
     const val KEY_SYSTEM_FINISHED = "timer_system_finished"
+    const val KEY_TIMER_END_AT = "timer_end_at"
+    const val KEY_TIMER_DURATION_MS = "timer_duration_ms"
     private const val REQUEST_CODE = 7717
     const val CHANNEL_ID = "malarm_timer"
     const val NOTIFICATION_ID = 7717
@@ -40,7 +42,7 @@ object SystemTimer {
         )
     }
 
-    fun schedule(context: Context, triggerAtWallClock: Long) {
+    fun schedule(context: Context, triggerAtWallClock: Long, durationMs: Long = -1L) {
         val manager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val pi = pendingIntent(context)
         try {
@@ -53,12 +55,41 @@ object SystemTimer {
             manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtWallClock, pi)
         }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit().remove(KEY_SYSTEM_FINISHED).apply()
+            .edit()
+            .remove(KEY_SYSTEM_FINISHED)
+            .putLong(KEY_TIMER_END_AT, triggerAtWallClock)
+            .putLong(KEY_TIMER_DURATION_MS, durationMs)
+            .apply()
     }
 
     fun cancel(context: Context) {
         val manager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         manager.cancel(pendingIntent(context))
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .remove(KEY_TIMER_END_AT)
+            .remove(KEY_TIMER_DURATION_MS)
+            .apply()
+    }
+
+    /** Persisted wall-clock end of the armed system timer, or null when none is armed (A4). */
+    fun restoreEndAt(context: Context): Long? =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getLong(KEY_TIMER_END_AT, 0L).takeIf { it > 0L }
+
+    /** Persisted total duration of the armed system timer in ms, or -1 when unknown. */
+    fun restoreDurationMs(context: Context): Long =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getLong(KEY_TIMER_DURATION_MS, -1L)
+
+    /**
+     * Re-arms the system timer after reboot (finding A4). An overdue timer fires ~1s from now
+     * so the finish notification still arrives instead of being silently dropped.
+     */
+    fun rescheduleAfterBoot(context: Context) {
+        val endAt = restoreEndAt(context) ?: return
+        val triggerAt = maxOf(endAt, System.currentTimeMillis() + 1_000L)
+        schedule(context, triggerAt, restoreDurationMs(context))
     }
 
     /** True once when the system timer fired while the app was away; consumed by the UI. */
