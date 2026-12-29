@@ -18,6 +18,10 @@ import com.magd.malarm.data.AppLanguage
  * System-backed countdown timer (Phase 3, audit finding 9): the Tools timer is armed with
  * [AlarmManager] so its finish notification fires even if the app process is gone, instead of
  * depending solely on the in-memory [com.magd.malarm.tools.TimerState] tick loop.
+ *
+ * Finishing is a terminal transition: the armed alarm is cancelled, the schedule keys are
+ * cleared, and a one-shot finish flag is raised for the UI to consume. A reboot while that
+ * flag is pending never re-arms the timer, so the alert cannot fire twice.
  */
 object SystemTimer {
     const val ACTION_TIMER_FINISH = "com.magd.malarm.action.TIMER_FINISH"
@@ -28,6 +32,9 @@ object SystemTimer {
     private const val REQUEST_CODE = 7717
     const val CHANNEL_ID = "malarm_timer"
     const val NOTIFICATION_ID = 7717
+
+    private fun prefs(context: Context) =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     private fun pendingIntent(context: Context): PendingIntent {
         val intent = Intent(context, TimerReceiver::class.java).apply {
@@ -42,6 +49,32 @@ object SystemTimer {
         )
     }
 
+    private fun cancelArmedAlarm(context: Context) {
+        val manager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        runCatching { manager.cancel(pendingIntent(context)) }
+    }
+
+    /** Reads the persisted schedule/finish snapshot (A4 + terminal lifecycle fix). */
+    fun restoreSnapshot(context: Context): SystemTimerSnapshot {
+        val p = prefs(context)
+        return SystemTimerSnapshot(
+            endAtWallMs = p.getLong(KEY_TIMER_END_AT, 0L).takeIf { it > 0L },
+            durationMs = p.getLong(KEY_TIMER_DURATION_MS, -1L),
+            finishPending = p.getBoolean(KEY_SYSTEM_FINISHED, false)
+        )
+    }
+
+    private fun writeSnapshot(context: Context, snapshot: SystemTimerSnapshot, commit: Boolean = false) {
+        val editor = prefs(context).edit()
+        if (snapshot.endAtWallMs != null) editor.putLong(KEY_TIMER_END_AT, snapshot.endAtWallMs)
+        else editor.remove(KEY_TIMER_END_AT)
+        if (snapshot.durationMs >= 0L) editor.putLong(KEY_TIMER_DURATION_MS, snapshot.durationMs)
+        else editor.remove(KEY_TIMER_DURATION_MS)
+        if (snapshot.finishPending) editor.putBoolean(KEY_SYSTEM_FINISHED, true)
+        else editor.remove(KEY_SYSTEM_FINISHED)
+        if (commit) editor.commit() else editor.apply()
+    }
+
     fun schedule(context: Context, triggerAtWallClock: Long, durationMs: Long = -1L) {
         val manager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val pi = pendingIntent(context)
@@ -54,58 +87,85 @@ object SystemTimer {
         } catch (e: SecurityException) {
             manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtWallClock, pi)
         }
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit()
-            .remove(KEY_SYSTEM_FINISHED)
-            .putLong(KEY_TIMER_END_AT, triggerAtWallClock)
-            .putLong(KEY_TIMER_DURATION_MS, durationMs)
-            .apply()
+        writeSnapshot(
+            context,
+            SystemTimerSnapshot(
+                endAtWallMs = triggerAtWallClock,
+                durationMs = durationMs,
+                finishPending = false
+            )
+        )
     }
-
-    fun cancel(context: Context) {
-        val manager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        manager.cancel(pendingIntent(context))
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit()
-            .remove(KEY_TIMER_END_AT)
-            .remove(KEY_TIMER_DURATION_MS)
-            .apply()
-    }
-
-    /** Persisted wall-clock end of the armed system timer, or null when none is armed (A4). */
-    fun restoreEndAt(context: Context): Long? =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getLong(KEY_TIMER_END_AT, 0L).takeIf { it > 0L }
-
-    /** Persisted total duration of the armed system timer in ms, or -1 when unknown. */
-    fun restoreDurationMs(context: Context): Long =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getLong(KEY_TIMER_DURATION_MS, -1L)
 
     /**
-     * Re-arms the system timer after reboot (finding A4). An overdue timer fires ~1s from now
-     * so the finish notification still arrives instead of being silently dropped.
+     * User paused/reset/dismissed the timer: cancel the armed alarm and clear BOTH schedule data
+     * and any pending finish event so a consumed finish can never reappear on next launch.
      */
-    fun rescheduleAfterBoot(context: Context) {
-        val endAt = restoreEndAt(context) ?: return
-        val triggerAt = maxOf(endAt, System.currentTimeMillis() + 1_000L)
-        schedule(context, triggerAt, restoreDurationMs(context))
+    fun cancel(context: Context) {
+        cancelArmedAlarm(context)
+        writeSnapshot(context, TimerLifecyclePolicy.afterCancel())
     }
 
-    /** True once when the system timer fired while the app was away; consumed by the UI. */
+    /** Persisted wall-clock end of the armed system timer, or null when none is armed. */
+    fun restoreEndAt(context: Context): Long? = restoreSnapshot(context).endAtWallMs
+
+    /** Persisted total duration of the armed system timer in ms, or -1 when unknown. */
+    fun restoreDurationMs(context: Context): Long = restoreSnapshot(context).durationMs
+
+    /**
+     * Re-arms the timer after reboot/time changes only when it is genuinely still pending.
+     * A timer whose finish event is waiting for the UI (or that was cancelled) is never
+     * re-armed, preventing duplicate notifications after a reboot; any stale schedule keys are
+     * cleared while preserving the pending finish for its single UI consumption.
+     */
+    fun rescheduleAfterBoot(context: Context) {
+        val snapshot = restoreSnapshot(context)
+        when (val decision = TimerLifecyclePolicy.bootDecision(snapshot, System.currentTimeMillis())) {
+            is BootTimerDecision.Arm ->
+                schedule(context, decision.triggerAtWallMs, snapshot.durationMs)
+            BootTimerDecision.NoAction -> {
+                cancelArmedAlarm(context)
+                if (snapshot.endAtWallMs != null || snapshot.durationMs >= 0L) {
+                    writeSnapshot(
+                        context,
+                        snapshot.copy(endAtWallMs = null, durationMs = -1L)
+                    )
+                }
+            }
+        }
+    }
+
+    /**
+     * Terminal fire transition used by [TimerReceiver]: cancels the armed alarm, clears schedule
+     * keys, persists the one-shot finish flag before any notification is posted, and returns
+     * true only for a real finish (stale/duplicate deliveries are ignored).
+     */
+    fun markFired(context: Context): Boolean {
+        val (next, notify) = TimerLifecyclePolicy.onFire(restoreSnapshot(context))
+        cancelArmedAlarm(context)
+        writeSnapshot(context, next, commit = true)
+        return notify
+    }
+
+    /**
+     * True exactly once when the system timer fired while the app was away; consuming it also
+     * clears any remaining scheduling data and cancels the armed alarm.
+     */
     fun consumeSystemFinished(context: Context): Boolean {
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val flagged = prefs.getBoolean(KEY_SYSTEM_FINISHED, false)
-        if (flagged) prefs.edit().remove(KEY_SYSTEM_FINISHED).apply()
-        return flagged
+        val snapshot = restoreSnapshot(context)
+        if (!snapshot.finishPending) return false
+        cancelArmedAlarm(context)
+        writeSnapshot(context, TimerLifecyclePolicy.afterConsume(snapshot))
+        return true
     }
 }
 
 class TimerReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != SystemTimer.ACTION_TIMER_FINISH) return
-        context.getSharedPreferences(SystemTimer.PREFS, Context.MODE_PRIVATE)
-            .edit().putBoolean(SystemTimer.KEY_SYSTEM_FINISHED, true).apply()
+        // Terminal transition first (synchronously persisted): clears the schedule and raises
+        // the one-shot finish flag. Duplicate/late deliveries return false and stay silent.
+        if (!SystemTimer.markFired(context)) return
 
         val arabic = AlarmRepository(context.applicationContext)
             .state.value.settings.language == AppLanguage.AR

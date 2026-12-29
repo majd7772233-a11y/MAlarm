@@ -29,12 +29,18 @@ import com.magd.malarm.data.AppLanguage
  * anything heavy happens. If the process is killed while ringing and later restarted with a
  * null intent (START_STICKY redelivery), the service restores notification, foreground state,
  * wake lock and audio, or stops cleanly if the alarm no longer exists.
+ *
+ * Simultaneous alarms are queued (FIFO) instead of replacing the ringing session: the first
+ * alarm keeps ringing until solved/snoozed, then the next queued session starts immediately.
+ * The queue is persisted alongside the active session so process death does not lose it.
  */
 class AlarmRingService : Service() {
     private var player: AlarmSoundPlayer? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var currentSession: RingSession? = null
+    private var pendingSessions: MutableList<RingSession> = mutableListOf()
     private var foregroundStarted = false
+    private var activeNotification: Notification? = null
 
     private lateinit var sessionPrefs: SharedPreferences
 
@@ -42,6 +48,9 @@ class AlarmRingService : Service() {
         super.onCreate()
         player = AlarmSoundPlayer(this)
         sessionPrefs = getSharedPreferences(SESSION_PREFS, Context.MODE_PRIVATE)
+        pendingSessions = RingSessionCodec
+            .decodeQueue(sessionPrefs.getString(KEY_QUEUE, null))
+            .toMutableList()
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -49,67 +58,112 @@ class AlarmRingService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> {
-                stopRinging()
-                stopSelf()
-                return START_NOT_STICKY
+                stopCurrentForPromotion()
+                if (!promoteQueuedSessions()) {
+                    stopForegroundAndClear()
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
+                return START_STICKY
             }
             ACTION_START -> {
                 val alarmId = intent.getIntExtra(AlarmScheduler.EXTRA_ALARM_ID, -1)
                 val isSnooze = intent.getBooleanExtra(AlarmScheduler.EXTRA_IS_SNOOZE, false)
                 val firedAt = intent.getLongExtra(AlarmScheduler.EXTRA_FIRED_AT, System.currentTimeMillis())
-                beginSession(RingSession(alarmId, isSnooze, firedAt))
-            }
-            else -> {
-                // START_STICKY restart after the process was killed: restore the persisted session.
-                val restored = RingSessionCodec.decode(sessionPrefs.getString(KEY_SESSION, null))
-                if (restored == null) {
+                handleIncomingSession(RingSession(alarmId, isSnooze, firedAt))
+                if (currentSession == null) {
+                    stopForegroundAndClear()
                     stopSelf()
                     return START_NOT_STICKY
                 }
-                Log.i(TAG, "restoring ring session alarmId=${restored.alarmId}")
-                beginSession(restored)
+                return START_STICKY
+            }
+            else -> {
+                // START_STICKY restart after the process was killed: restore the persisted session,
+                // then promote any persisted queued sessions if the active one no longer exists.
+                val restored = RingSessionCodec.decode(sessionPrefs.getString(KEY_SESSION, null))
+                if (restored != null) {
+                    Log.i(TAG, "restoring ring session alarmId=${restored.alarmId}")
+                    startRingingSession(restored, launchUi = true)
+                }
+                if (currentSession == null && !promoteQueuedSessions()) {
+                    stopForegroundAndClear()
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
+                return START_STICKY
             }
         }
-        return START_STICKY
     }
 
-    private fun beginSession(session: RingSession) {
+    /**
+     * Handles a new ring request: starts it if idle, ignores duplicate deliveries, or queues it
+     * behind the currently ringing alarm so the first session is never silenced.
+     */
+    private fun handleIncomingSession(session: RingSession) {
+        val app = application as MAlarmApp
+        when (RingSessionPolicy.disposition(currentSession, pendingSessions, session)) {
+            RingSessionDisposition.DUPLICATE -> {
+                // Service was started again for an already active/queued session: keep the
+                // current notification and still satisfy the startForegroundService contract.
+                ensureForegroundNotification()
+            }
+            RingSessionDisposition.ENQUEUE -> {
+                if (app.repository.getAlarm(session.alarmId) == null) {
+                    ensureForegroundNotification()
+                    return
+                }
+                pendingSessions = RingSessionQueue
+                    .enqueue(currentSession, pendingSessions, session)
+                    .toMutableList()
+                persistQueue()
+                Log.i(TAG, "queued alarmId=${session.alarmId} behind alarmId=${currentSession?.alarmId}")
+                // A second startForegroundService() call still needs a startForeground() call.
+                ensureForegroundNotification()
+            }
+            RingSessionDisposition.START -> {
+                startRingingSession(session, launchUi = false)
+            }
+        }
+    }
+
+    /**
+     * Promotes queued sessions in FIFO order, skipping alarms deleted while waiting. Returns true
+     * once one session is actually ringing. Foreground-start failures are recorded per alarm and
+     * the loop moves on to the next queued session.
+     */
+    private fun promoteQueuedSessions(): Boolean {
+        val app = application as MAlarmApp
+        while (true) {
+            val (next, remaining) = RingSessionQueue.next(pendingSessions)
+            next ?: return false
+            pendingSessions = remaining.toMutableList()
+            persistQueue()
+            if (app.repository.getAlarm(next.alarmId) == null) continue
+            if (startRingingSession(next, launchUi = true)) return true
+        }
+    }
+
+    /**
+     * Makes [session] the active ringing session. Returns false when its alarm disappeared or
+     * both foreground-start paths failed (the failure path records the notice and reschedules).
+     */
+    private fun startRingingSession(session: RingSession, launchUi: Boolean): Boolean {
         val app = application as MAlarmApp
         val alarm = app.repository.getAlarm(session.alarmId)
         if (alarm == null) {
             // Alarm was deleted while the delivery was in flight; never ring a ghost.
             clearPersistedSession()
-            stopRinging()
-            stopSelf()
-            return
-        }
-        if (RingSessionPolicy.isSameSession(currentSession, session)) {
-            // Duplicate delivery of the very session already ringing — no restart, no glitch.
-            return
+            return false
         }
         currentSession = session
         persistSession(session)
 
         val notification = buildNotification(alarm, session.isSnooze, session.firedAt)
-        // Either path succeeding counts as started (finding A2): Result.onFailure does NOT
-        // turn the original result into success when the fallback works, so evaluate both
-        // attempts independently and only fail when both fail.
-        val primaryStarted = runCatching {
-            ServiceCompat.startForeground(
-                this,
-                NOTIFICATION_ID,
-                notification,
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else 0
-            )
-        }.onFailure { t ->
-            Log.e(TAG, "startForeground failed, retrying legacy path", t)
-        }.isSuccess
-        val started = primaryStarted || runCatching {
-            startForeground(NOTIFICATION_ID, notification)
-        }.isSuccess
-        if (!started) {
+        activeNotification = notification
+        if (!startForegroundWith(notification)) {
             onForegroundStartFailed(alarm, session)
-            return
+            return false
         }
         foregroundStarted = true
 
@@ -127,20 +181,50 @@ class AlarmRingService : Service() {
         }
 
         // On Android 9 and below background activity start is allowed, so open directly.
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-            runCatching { startActivity(RingActivity.intentFor(this, alarm.id, session.isSnooze, session.firedAt)) }
+        // A promoted/restored session also tries to surface its ringing screen explicitly; on
+        // newer Android the updated full-screen notification remains the sanctioned fallback.
+        if (launchUi || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            runCatching {
+                startActivity(RingActivity.intentFor(this, alarm.id, session.isSnooze, session.firedAt))
+            }
         }
+        return true
+    }
+
+    /** Either foreground path succeeding counts as started (finding A2). */
+    private fun startForegroundWith(notification: Notification): Boolean {
+        val primaryStarted = runCatching {
+            ServiceCompat.startForeground(
+                this,
+                NOTIFICATION_ID,
+                notification,
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else 0
+            )
+        }.onFailure { t ->
+            Log.e(TAG, "startForeground failed, retrying legacy path", t)
+        }.isSuccess
+        return primaryStarted || runCatching {
+            startForeground(NOTIFICATION_ID, notification)
+        }.isSuccess
+    }
+
+    private fun ensureForegroundNotification() {
+        if (!foregroundStarted) return
+        val notification = activeNotification ?: return
+        runCatching { startForegroundWith(notification) }
     }
 
     /**
      * Called when both foreground paths fail (e.g. POST_NOTIFICATIONS revoked on a fresh install
      * upgrade). Records a missed ring, posts a best-effort heads-up notification and reschedules
-     * repeating alarms so the next occurrence still fires.
+     * repeating alarms so the next occurrence still fires. The caller stops the service when no
+     * session remains active.
      */
     private fun onForegroundStartFailed(alarm: Alarm, session: RingSession) {
         Log.e(TAG, "foreground start failed for alarmId=${alarm.id}; marking missed and rescheduling")
         clearPersistedSession()
         currentSession = null
+        player?.stop()
         val app = application as MAlarmApp
         app.repository.markRingStartFailed()
         if (alarm.isRepeating) {
@@ -153,11 +237,38 @@ class AlarmRingService : Service() {
                 app.repository.updateAlarm(alarm.copy(enabled = false, skipNext = false))
             }
         }
-        stopSelf()
+    }
+
+    /** Stops the current session's audio/wake lock but keeps foreground state for the next one. */
+    private fun stopCurrentForPromotion() {
+        player?.stop()
+        runCatching { if (wakeLock?.isHeld == true) wakeLock?.release() }
+        wakeLock = null
+        clearPersistedSession()
+        currentSession = null
+    }
+
+    private fun stopForegroundAndClear() {
+        if (foregroundStarted) {
+            runCatching { ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE) }
+            foregroundStarted = false
+        }
+        activeNotification = null
+        runCatching { if (wakeLock?.isHeld == true) wakeLock?.release() }
+        wakeLock = null
     }
 
     private fun persistSession(session: RingSession) {
         runCatching { sessionPrefs.edit().putString(KEY_SESSION, RingSessionCodec.encode(session)).apply() }
+    }
+
+    private fun persistQueue() {
+        runCatching {
+            val editor = sessionPrefs.edit()
+            if (pendingSessions.isEmpty()) editor.remove(KEY_QUEUE)
+            else editor.putString(KEY_QUEUE, RingSessionCodec.encodeQueue(pendingSessions))
+            editor.apply()
+        }
     }
 
     private fun clearPersistedSession() {
@@ -216,7 +327,7 @@ class AlarmRingService : Service() {
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(true)
             .setAutoCancel(false)
-            .setOnlyAlertOnce(true)
+            .setOnlyAlertOnce(false)
             .setShowWhen(true)
             .setWhen(firedAt)
             .setColor(0xFF5AA2F5.toInt())
@@ -227,14 +338,8 @@ class AlarmRingService : Service() {
     }
 
     private fun stopRinging() {
-        player?.stop()
-        if (foregroundStarted) {
-            runCatching { ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE) }
-            foregroundStarted = false
-        }
-        runCatching { if (wakeLock?.isHeld == true) wakeLock?.release() }
-        wakeLock = null
-        clearPersistedSession()
+        stopCurrentForPromotion()
+        stopForegroundAndClear()
     }
 
     override fun onDestroy() {
@@ -250,11 +355,12 @@ class AlarmRingService : Service() {
         const val ACTION_STOP = "com.magd.malarm.action.STOP_RINGING"
         private const val SESSION_PREFS = "malarm_ring_session"
         private const val KEY_SESSION = "active_session"
+        private const val KEY_QUEUE = "pending_sessions"
 
         /**
          * Starts the ringing service. Returns false (and logs) when the system refuses the start
-         * so the caller — [AlarmReceiver] — can reschedule repeating alarms instead of silently
-         * dropping the occurrence (audit A1b).
+         * so the caller — [AlarmReceiver] — can show a missed-ring notice and reschedule
+         * repeating alarms instead of silently dropping the occurrence (audit A1b/A2b).
          */
         fun start(context: Context, alarmId: Int, isSnooze: Boolean, firedAt: Long): Boolean {
             val intent = Intent(context, AlarmRingService::class.java).apply {

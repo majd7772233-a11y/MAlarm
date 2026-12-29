@@ -168,17 +168,27 @@ private fun MainContent(app: MAlarmApp, state: AppState) {
     }
     // If the system timer fired while the app was away, surface the finished state on return.
     LaunchedEffect(Unit) {
-        // Restore an armed countdown after process death (finding A4), unless the system
-        // timer already fired — then surface the finished state instead.
-        val endAt = com.magd.malarm.alarm.SystemTimer.restoreEndAt(context)
-        if (endAt != null && !timer.running && !timer.finished) {
-            timer.restoreFromSystem(
-                endAtWallMs = endAt,
-                totalDurationMs = com.magd.malarm.alarm.SystemTimer.restoreDurationMs(context)
-            )
-        }
-        if (com.magd.malarm.alarm.SystemTimer.consumeSystemFinished(context)) {
-            timer.markFinishedFromSystem()
+        // Restore an armed countdown after process death (finding A4); a pending finish event is
+        // consumed exactly once and a schedule that expired while away becomes terminal (no
+        // stale AlarmManager delivery can re-notify afterwards).
+        val snapshot = com.magd.malarm.alarm.SystemTimer.restoreSnapshot(context)
+        if (snapshot.finishPending) {
+            if (com.magd.malarm.alarm.SystemTimer.consumeSystemFinished(context)) {
+                timer.markFinishedFromSystem()
+            }
+        } else {
+            val endAt = snapshot.endAtWallMs
+            if (endAt != null && !timer.running && !timer.finished) {
+                if (endAt <= System.currentTimeMillis()) {
+                    com.magd.malarm.alarm.SystemTimer.cancel(context)
+                    timer.markFinishedFromSystem()
+                } else {
+                    timer.restoreFromSystem(
+                        endAtWallMs = endAt,
+                        totalDurationMs = snapshot.durationMs
+                    )
+                }
+            }
         }
     }
     LaunchedEffect(Unit) {

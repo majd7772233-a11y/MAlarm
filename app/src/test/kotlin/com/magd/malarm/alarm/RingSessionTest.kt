@@ -56,18 +56,39 @@ class RingSessionTest {
     }
 
     @Test
-    fun simultaneousDifferentAlarmReplacesCurrentSession() {
+    fun simultaneousDifferentAlarmIsQueuedInsteadOfReplacingFirst() {
         val current = RingSession(alarmId = 7, isSnooze = false, firedAt = 1000L)
-        // A second alarm firing while the first rings is NOT a duplicate: it wins and the
-        // service restarts with the new alarm's notification and sound.
         val other = RingSession(alarmId = 8, isSnooze = false, firedAt = 1500L)
         assertFalse(RingSessionPolicy.isSameSession(current, other))
-        assertTrue(RingSessionPolicy.isSameSession(other, current.copy(alarmId = 8)))
+        // The first ringing session is kept; the second is enqueued behind it (FIFO).
+        assertEquals(
+            RingSessionDisposition.ENQUEUE,
+            RingSessionPolicy.disposition(current, emptyList(), other)
+        )
+        val queued = RingSessionQueue.enqueue(current, emptyList(), other)
+        assertEquals(listOf(other), queued)
+        // Duplicate delivery of the same session or of a queued one is ignored.
+        assertEquals(queued, RingSessionQueue.enqueue(current, queued, other.copy(firedAt = 9999L)))
+        assertEquals(
+            RingSessionDisposition.DUPLICATE,
+            RingSessionPolicy.disposition(current, queued, other)
+        )
+        // Promotion returns the head and leaves the rest in order.
+        val third = RingSession(alarmId = 9, isSnooze = false, firedAt = 2000L)
+        val two = RingSessionQueue.enqueue(current, queued, third)
+        val (head, rest) = RingSessionQueue.next(two)
+        assertEquals(other, head)
+        assertEquals(listOf(third), rest)
     }
 
     @Test
-    fun nullCurrentSessionMeansNoDuplicate() {
-        assertFalse(RingSessionPolicy.isSameSession(null, RingSession(1, false, 1L)))
+    fun nullCurrentSessionStartsImmediately() {
+        val incoming = RingSession(1, false, 1L)
+        assertFalse(RingSessionPolicy.isSameSession(null, incoming))
+        assertEquals(
+            RingSessionDisposition.START,
+            RingSessionPolicy.disposition(null, emptyList(), incoming)
+        )
     }
 
     @Test
@@ -77,5 +98,43 @@ class RingSessionTest {
         val persisted = RingSession(7, false, 1000L)
         val decoded = RingSessionCodec.decode(RingSessionCodec.encode(persisted))
         assertTrue(RingSessionPolicy.isSameSession(persisted, decoded!!))
+    }
+
+    // ---------- Queue persistence ----------
+
+    @Test
+    fun queueCodecRoundTripAndToleratesJunk() {
+        val queue = listOf(
+            RingSession(8, false, 1500L),
+            RingSession(9, true, 2500L)
+        )
+        assertEquals(queue, RingSessionCodec.decodeQueue(RingSessionCodec.encodeQueue(queue)))
+        assertEquals(emptyList<RingSession>(), RingSessionCodec.decodeQueue(null))
+        assertEquals(emptyList<RingSession>(), RingSessionCodec.decodeQueue(""))
+        // Malformed entries are skipped instead of dropping the whole queue.
+        assertEquals(
+            listOf(RingSession(8, false, 1500L)),
+            RingSessionCodec.decodeQueue("garbage;8|false|1500;0|false|1")
+        )
+    }
+
+    // ---------- Failure plan (system refused startForegroundService) ----------
+
+    @Test
+    fun ringStartFailureAlwaysNotifiesAndAppliesPlan() {
+        val repeating = RingStartFailurePolicy.plan(isRepeating = true, isSnooze = false)
+        assertTrue(repeating.notifyUser)
+        assertTrue(repeating.rescheduleRepeat)
+        assertFalse(repeating.disableOneTime)
+
+        val oneTime = RingStartFailurePolicy.plan(isRepeating = false, isSnooze = false)
+        assertTrue(oneTime.notifyUser)
+        assertFalse(oneTime.rescheduleRepeat)
+        assertTrue(oneTime.disableOneTime)
+
+        val snooze = RingStartFailurePolicy.plan(isRepeating = false, isSnooze = true)
+        assertTrue(snooze.notifyUser)
+        assertFalse(snooze.rescheduleRepeat)
+        assertFalse(snooze.disableOneTime)
     }
 }

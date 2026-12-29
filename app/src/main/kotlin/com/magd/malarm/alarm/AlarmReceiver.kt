@@ -33,14 +33,18 @@ class AlarmReceiver : BroadcastReceiver() {
         repo.recordAlarmFired(alarm.id)
         val started = AlarmRingService.start(context, alarm.id, isSnooze, System.currentTimeMillis())
         if (!started) {
-            if (alarm.isRepeating) {
+            // The service may never have entered onStartCommand (startForegroundService refused),
+            // so its own failure notice never ran: always persist the missed-ring notice here,
+            // then apply the pure failure plan for rescheduling/disabling (finding A3/A2b).
+            val plan = RingStartFailurePolicy.plan(alarm.isRepeating, isSnooze)
+            if (plan.notifyUser) repo.markRingStartFailed()
+            if (plan.rescheduleRepeat) {
                 // Last-resort safety net: schedule() again in case the pre-ring reschedule failed too.
                 scheduler.schedule(alarm)
-            } else if (!isSnooze) {
+            }
+            if (plan.disableOneTime) {
                 // One-time (non-snooze) alarm whose only occurrence was consumed by the failed
                 // start: disable it instead of leaving an enabled alarm with nothing scheduled.
-                // The persisted missed-ring notice (markRingStartFailed via the service failure
-                // path / receiver) explains it; snooze sessions keep their existing semantics.
                 repo.updateAlarm(alarm.copy(enabled = false, skipNext = false))
             }
         }
