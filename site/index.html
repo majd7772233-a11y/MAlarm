@@ -918,7 +918,7 @@
             </div>
 
             <div class="flex flex-wrap items-center justify-center md:justify-start gap-4 text-[11px] muted pt-1">
-              <span id="gh-version-meta">الإصدار: 1.0.0</span>
+              <span id="gh-version-meta">الإصدار: 1.0.1</span>
               <span id="gh-size-meta"></span>
               <span id="gh-date-meta"></span>
             </div>
@@ -2366,7 +2366,7 @@
       });
       if (!res.ok) throw new Error('No latest release');
       const data = await res.json();
-      const tag = data.tag_name || data.name || '1.0.0';
+      const tag = data.tag_name || data.name || '1.0.1';
       verEl.textContent = `الإصدار: ${tag}`;
       if (data.published_at) {
         dateEl.textContent = 'تاريخ الإصدار: ' + new Date(data.published_at).toLocaleDateString('ar-YE');
@@ -2518,7 +2518,10 @@
     ch_desc: 'If you answer wrong, a fresh prompt appears automatically so you cannot rely on muscle memory while half-asleep.'
   };
   const arStrings = {};
-  Object.keys(enStrings).forEach(k => { const el = document.querySelector(`[data-i18n="${k}"]`); if (el) arStrings[k] = el.textContent; });
+  Object.keys(enStrings).forEach(k => {
+    const el = document.querySelector(`[data-i18n="${k}"]`);
+    if (el) arStrings[k] = el.textContent;
+  });
 
   document.getElementById('lang-toggle').addEventListener('click', (e) => {
     isAr = !isAr;
@@ -2526,7 +2529,10 @@
     document.documentElement.lang = isAr ? 'ar' : 'en';
     e.currentTarget.textContent = isAr ? 'EN' : 'عربي';
     const dict = isAr ? arStrings : enStrings;
-    Object.keys(dict).forEach(k => { const el = document.querySelector(`[data-i18n="${k}"]`); if (el) el.textContent = dict[k]; });
+    // Nav links exist twice (desktop bar + mobile drawer): update EVERY matching node.
+    Object.keys(dict).forEach(k => {
+      document.querySelectorAll(`[data-i18n="${k}"]`).forEach(el => { el.textContent = dict[k]; });
+    });
     renderChallengesGrid();
     renderAchievementsGrid();
     renderTemplatesGrid();
