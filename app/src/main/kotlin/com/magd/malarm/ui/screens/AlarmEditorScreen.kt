@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -42,6 +43,7 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PauseCircle
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Save
@@ -65,6 +67,7 @@ import androidx.compose.material3.TimePickerDefaults
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -121,6 +124,7 @@ fun AlarmEditorScreen(
     var draft by remember { mutableStateOf(initial) }
     var showTimePicker by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    var showAlarmPreview by remember { mutableStateOf(false) }
     var previewing by remember { mutableStateOf(false) }
     val player = remember { AlarmSoundPlayer(context) }
     val phoneUri = remember { RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)?.toString() }
@@ -192,11 +196,14 @@ fun AlarmEditorScreen(
 
         Column(
             modifier = Modifier
+                .fillMaxWidth()
                 .weight(1f)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 18.dp)
-                .padding(top = 6.dp, bottom = 32.dp)
+                .padding(top = 6.dp, bottom = 32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            Column(modifier = Modifier.fillMaxWidth().widthIn(max = 760.dp)) {
             // ---------- Time ----------
             GlassCard(
                 onClick = { showTimePicker = true },
@@ -228,6 +235,29 @@ fun AlarmEditorScreen(
                     }
                 }
             }
+
+            Spacer(Modifier.height(12.dp))
+            // Preview the FULL alarm as configured (tone + vibration + gradual wake) without
+            // enabling the alarm or arming any schedule.
+            SecondaryButton(
+                text = s.previewAlarm,
+                onClick = {
+                    stopPreview()
+                    showAlarmPreview = true
+                },
+                modifier = Modifier.fillMaxWidth(),
+                icon = Icons.Filled.NotificationsActive,
+                contentColor = p.accent,
+                borderColor = p.accent.copy(alpha = 0.45f)
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = s.previewAlarmHint,
+                style = MaterialTheme.typography.bodySmall,
+                color = p.textMuted,
+                modifier = Modifier.fillMaxWidth(),
+                textAlign = TextAlign.Center
+            )
 
             Spacer(Modifier.height(18.dp))
 
@@ -583,6 +613,7 @@ fun AlarmEditorScreen(
                     }
                 }
             }
+            }
         }
     }
 
@@ -595,6 +626,19 @@ fun AlarmEditorScreen(
             onConfirm = { h, m ->
                 draft = draft.copy(hour = h, minute = m)
                 showTimePicker = false
+            }
+        )
+    }
+
+    if (showAlarmPreview) {
+        AlarmPreviewDialog(
+            alarm = draft,
+            use24Hour = settings.use24Hour,
+            arabic = s.arabic,
+            player = player,
+            onDismiss = {
+                showAlarmPreview = false
+                stopPreview()
             }
         )
     }
@@ -671,6 +715,90 @@ private fun RingtoneOption(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
+    }
+}
+
+/** Full-alarm preview dialog: plays the configured sound/vibration only; never schedules. */
+@Composable
+private fun AlarmPreviewDialog(
+    alarm: Alarm,
+    use24Hour: Boolean,
+    arabic: Boolean,
+    player: AlarmSoundPlayer,
+    onDismiss: () -> Unit
+) {
+    val p = LocalPalette.current
+    val s = LocalStrings.current
+    var failed by remember { mutableStateOf(false) }
+    DisposableEffect(Unit) {
+        player.start(alarm) { result ->
+            if (result == SoundStartResult.FAILED) failed = true
+        }
+        onDispose { player.stop() }
+    }
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth(0.9f)
+                .padding(horizontal = 10.dp),
+            shape = RoundedCornerShape(28.dp),
+            color = if (p.dark) Color(0xFF1B1537) else Color.White,
+            border = BorderStroke(1.dp, p.border)
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 22.dp, vertical = 26.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(76.dp)
+                        .clip(CircleShape)
+                        .background(p.accentSoft),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Filled.NotificationsActive,
+                        contentDescription = null,
+                        tint = p.accent,
+                        modifier = Modifier.size(38.dp)
+                    )
+                }
+                Spacer(Modifier.height(14.dp))
+                Text(s.previewAlarm, style = MaterialTheme.typography.titleLarge, color = p.text)
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    TimeUtils.formatClock(alarm, use24Hour, arabic),
+                    style = MaterialTheme.typography.displayMedium,
+                    color = p.text
+                )
+                Text(
+                    alarm.label.ifBlank { if (arabic) "منبه" else "Alarm" },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = p.textMuted
+                )
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    s.previewAlarmHint,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = p.textMuted,
+                    textAlign = TextAlign.Center
+                )
+                if (failed) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(s.previewError, style = MaterialTheme.typography.labelMedium, color = p.danger)
+                }
+                Spacer(Modifier.height(20.dp))
+                PrimaryButton(
+                    text = s.stopPreview,
+                    onClick = onDismiss,
+                    modifier = Modifier.fillMaxWidth(),
+                    icon = Icons.Filled.PauseCircle
+                )
+            }
+        }
     }
 }
 

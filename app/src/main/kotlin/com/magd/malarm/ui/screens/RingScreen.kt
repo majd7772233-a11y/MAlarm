@@ -11,6 +11,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -32,6 +34,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StopCircle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -57,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.magd.malarm.data.Alarm
 import com.magd.malarm.data.AppSettings
+import com.magd.malarm.data.ChallengeType
 import com.magd.malarm.data.SuccessResult
 import com.magd.malarm.data.TimeUtils
 import com.magd.malarm.ui.GlassCard
@@ -135,116 +139,101 @@ fun RingScreen(
         label = "glowAlpha"
     )
 
-    Box(Modifier.fillMaxSize()) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
-                .padding(top = 16.dp, bottom = 28.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+    val plainAlarm = alarm.challengeType == ChallengeType.NO_CHALLENGE
+
+    val identityBlock: @Composable () -> Unit = {
+        // ---------- Alarm identity ----------
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            // ---------- Alarm identity ----------
             Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(p.accentSoft)
+                    .border(1.dp, p.accent.copy(alpha = 0.35f), RoundedCornerShape(999.dp))
+                    .padding(horizontal = 14.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
+                Icon(Icons.Filled.Alarm, contentDescription = null, tint = p.accent, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(text = label, style = MaterialTheme.typography.labelLarge, color = p.text, maxLines = 1)
+            }
+            if (isSnoozeSession) {
+                Text(
+                    text = s.ringSnoozedSession,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = p.warning,
                     modifier = Modifier
                         .clip(RoundedCornerShape(999.dp))
-                        .background(p.accentSoft)
-                        .border(1.dp, p.accent.copy(alpha = 0.35f), RoundedCornerShape(999.dp))
-                        .padding(horizontal = 14.dp, vertical = 7.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(Icons.Filled.Alarm, contentDescription = null, tint = p.accent, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = p.text,
-                        maxLines = 1
-                    )
-                }
-                if (isSnoozeSession) {
-                    Text(
-                        text = s.ringSnoozedSession,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = p.warning,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(p.warning.copy(alpha = 0.16f))
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                        maxLines = 1
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(18.dp))
-
-            // ---------- Animated bell ----------
-            Box(contentAlignment = Alignment.Center) {
-                Box(
-                    modifier = Modifier
-                        .size(104.dp)
-                        .graphicsLayer {
-                            scaleX = 1f + (glowAlpha - 0.18f)
-                            scaleY = 1f + (glowAlpha - 0.18f)
-                        }
-                        .clip(CircleShape)
-                        .background(p.accent.copy(alpha = glowAlpha * 0.45f))
+                        .background(p.warning.copy(alpha = 0.16f))
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    maxLines = 1
                 )
-                Box(
-                    modifier = Modifier
-                        .size(76.dp)
-                        .graphicsLayer {
-                            scaleX = pulseScale
-                            scaleY = pulseScale
-                        }
-                        .clip(CircleShape)
-                        .background(
-                            Brush.linearGradient(
-                                listOf(p.accent, Color(0xFF8B5CF6))
-                            )
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        Icons.Filled.NotificationsActive,
-                        contentDescription = null,
-                        tint = p.onAccent,
-                        modifier = Modifier.size(38.dp)
-                    )
-                }
             }
-
-            Spacer(Modifier.height(12.dp))
-
-            Text(
-                text = clockText,
-                style = MaterialTheme.typography.displayLarge.copy(
-                    fontSize = (48f * clockScale).sp,
-                    lineHeight = (54f * clockScale).sp,
-                    fontWeight = FontWeight.ExtraBold
-                ),
-                color = p.text,
-                textAlign = TextAlign.Center,
-                maxLines = 1
+        }
+        Spacer(Modifier.height(18.dp))
+        // ---------- Animated bell ----------
+        Box(contentAlignment = Alignment.Center) {
+            Box(
+                modifier = Modifier
+                    .size(104.dp)
+                    .graphicsLayer {
+                        scaleX = 1f + (glowAlpha - 0.18f)
+                        scaleY = 1f + (glowAlpha - 0.18f)
+                    }
+                    .clip(CircleShape)
+                    .background(p.accent.copy(alpha = glowAlpha * 0.45f))
             )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = s.ringHeader,
-                style = MaterialTheme.typography.bodyMedium,
-                color = p.textMuted,
-                textAlign = TextAlign.Center
-            )
+            Box(
+                modifier = Modifier
+                    .size(76.dp)
+                    .graphicsLayer { scaleX = pulseScale; scaleY = pulseScale }
+                    .clip(CircleShape)
+                    .background(Brush.linearGradient(listOf(p.accent, Color(0xFF8B5CF6)))),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Filled.NotificationsActive, contentDescription = null, tint = p.onAccent, modifier = Modifier.size(38.dp))
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Text(
+            text = clockText,
+            style = MaterialTheme.typography.displayLarge.copy(
+                fontSize = (48f * clockScale).sp,
+                lineHeight = (54f * clockScale).sp,
+                fontWeight = FontWeight.ExtraBold
+            ),
+            color = p.text,
+            textAlign = TextAlign.Center,
+            maxLines = 1
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = if (plainAlarm) s.ringPlainHeader else s.ringHeader,
+            style = MaterialTheme.typography.bodyMedium,
+            color = p.textMuted,
+            textAlign = TextAlign.Center
+        )
+    }
 
-            Spacer(Modifier.height(18.dp))
-
-            // ---------- Challenge ----------
-            // Once solved the challenge tree is removed from composition: disposing the answer
-            // field releases focus and closes the soft keyboard before the success card appears.
-            if (result == null) {
+    val actionBlock: @Composable () -> Unit = {
+        if (result == null) {
+            if (plainAlarm) {
+                // No challenge: a normal alarm dismissed with one Stop tap.
+                PrimaryButton(
+                    text = s.ringStopAlarm,
+                    onClick = {
+                        result = onSolve(0)
+                        solvedAt = android.os.SystemClock.elapsedRealtime()
+                    },
+                    modifier = Modifier.fillMaxWidth().height(60.dp),
+                    icon = Icons.Filled.StopCircle
+                )
+                Spacer(Modifier.height(16.dp))
+            } else {
+                // Once solved the challenge tree is removed from composition: disposing the answer
+                // field releases focus and closes the soft keyboard before the success card appears.
                 GlassCard(
                     modifier = Modifier.fillMaxWidth(),
                     containerColor = p.card,
@@ -261,60 +250,87 @@ fun RingScreen(
                         }
                     )
                 }
-
                 Spacer(Modifier.height(16.dp))
             }
 
             // ---------- Snooze ----------
-            // Not composed once solved: the success overlay owns the screen, and a focused
-            // Snooze button behind it would otherwise catch the IME ENTER key-up.
-            if (result == null) {
-                if (alarm.snoozeEnabled) {
-                    SecondaryButton(
-                        text = s.ringSnoozeMinutes(alarm.snoozeMinutes),
-                        onClick = onSnooze,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(54.dp),
-                        icon = Icons.Filled.Bedtime,
-                        contentColor = p.text,
-                        borderColor = p.border
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = s.ringSnoozeHint,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = p.textMuted,
-                        textAlign = TextAlign.Center
-                    )
-                } else {
-                    Text(
-                        text = s.ringSnoozeDisabled,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = p.textMuted,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(p.cardStrong)
-                            .padding(horizontal = 14.dp, vertical = 10.dp)
-                    )
-                }
+            if (alarm.snoozeEnabled) {
+                SecondaryButton(
+                    text = s.ringSnoozeMinutes(alarm.snoozeMinutes),
+                    onClick = onSnooze,
+                    modifier = Modifier.fillMaxWidth().height(54.dp),
+                    icon = Icons.Filled.Bedtime,
+                    contentColor = p.text,
+                    borderColor = p.border
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(text = s.ringSnoozeHint, style = MaterialTheme.typography.bodySmall, color = p.textMuted, textAlign = TextAlign.Center)
+            } else {
+                Text(
+                    text = s.ringSnoozeDisabled,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = p.textMuted,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(p.cardStrong)
+                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                )
             }
         }
+    }
 
-        val solved = result
-        if (solved != null) {
-            RingSuccessOverlay(
-                result = solved,
-                alarm = alarm,
-                isSnoozeSession = isSnoozeSession,
-                // Ignore an immediate IME "Done" key-up that could otherwise land on the
-                // freshly composed primary button and skip the reward card.
-                onDone = {
-                    if (android.os.SystemClock.elapsedRealtime() - solvedAt > 600L) onDone()
-                }
-            )
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        // Landscape phones and wide tablets get a two-column layout; portrait stays stacked.
+        val landscape = maxWidth > maxHeight
+        if (landscape) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 28.dp, vertical = 18.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(28.dp)
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) { identityBlock() }
+                Column(
+                    modifier = Modifier
+                        .weight(1.15f)
+                        .widthIn(max = 520.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) { actionBlock() }
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp)
+                    .padding(top = 16.dp, bottom = 28.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                identityBlock()
+                Spacer(Modifier.height(18.dp))
+                actionBlock()
+            }
         }
+    }
+
+    val solved = result
+    if (solved != null) {
+        RingSuccessOverlay(
+            result = solved,
+            alarm = alarm,
+            isSnoozeSession = isSnoozeSession,
+            // Ignore an immediate IME "Done" key-up that could otherwise land on the
+            // freshly composed primary button and skip the reward card.
+            onDone = {
+                if (android.os.SystemClock.elapsedRealtime() - solvedAt > 600L) onDone()
+            }
+        )
     }
 }
 

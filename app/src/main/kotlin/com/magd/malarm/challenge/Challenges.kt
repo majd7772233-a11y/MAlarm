@@ -9,7 +9,12 @@ enum class ChallengeLang { AR, EN }
 /** Static display palette for the Stroop colour-clash challenge. */
 data class StroopColor(val nameAr: String, val nameEn: String, val argb: Long)
 
+/** Which of the three visible attributes of a Stroop card the player must pick. */
+enum class StroopPrompt { INK, BACKGROUND, WORD }
+
 sealed interface ChallengeSpec {
+    /** No challenge: a regular alarm whose ringing screen only needs a Stop tap. */
+    data object None : ChallengeSpec
     data class Hold(val holdMs: Long) : ChallengeSpec
     data class Math(val question: String, val answer: Int) : ChallengeSpec
     data class TextInput(val phrase: String) : ChallengeSpec
@@ -19,10 +24,28 @@ sealed interface ChallengeSpec {
     data class Walking(val targetSteps: Int) : ChallengeSpec
     data class ShakeCount(val targetShakes: Int) : ChallengeSpec
     data class Riddle(val question: String, val options: List<String>, val correctIndex: Int) : ChallengeSpec
+    /**
+     * Upgraded colour-clash challenge: every round shows a word ([wordIndices]) written in an ink
+     * colour ([inkIndices]) over a background colour ([bgIndices]), and asks for one of the three
+     * ([prompts]). Three distinct colours are used per round so ink is always legible on the
+     * background while still clashing with the word's meaning.
+     */
     data class Stroop(
         val wordIndices: List<Int>,
-        val inkIndices: List<Int>
-    ) : ChallengeSpec
+        val inkIndices: List<Int>,
+        val bgIndices: List<Int> = emptyList(),
+        val prompts: List<StroopPrompt> = emptyList()
+    ) : ChallengeSpec {
+        fun bgIndex(round: Int): Int = bgIndices.getOrElse(round) { -1 }
+        fun prompt(round: Int): StroopPrompt = prompts.getOrElse(round) { StroopPrompt.INK }
+
+        /** Expected colour index for [round] under its active prompt. */
+        fun expectedIndex(round: Int): Int = when (prompt(round)) {
+            StroopPrompt.INK -> inkIndices.getOrNull(round) ?: -1
+            StroopPrompt.BACKGROUND -> bgIndices.getOrNull(round) ?: -1
+            StroopPrompt.WORD -> wordIndices.getOrNull(round) ?: -1
+        }
+    }
 
     data class Memory(val code: String) : ChallengeSpec
     data class ReverseWord(val word: String) : ChallengeSpec
@@ -63,6 +86,7 @@ object ChallengeEngine {
         lang: ChallengeLang,
         random: Random = Random.Default
     ): ChallengeSpec = when (type) {
+        ChallengeType.NO_CHALLENGE -> ChallengeSpec.None
         ChallengeType.HOLD -> ChallengeSpec.Hold(holdDurationMs(difficulty))
         ChallengeType.MATH -> generateMath(difficulty, random)
         ChallengeType.TEXT_INPUT -> ChallengeSpec.TextInput(textPhrases(difficulty, lang).random(random))
@@ -162,6 +186,7 @@ object ChallengeEngine {
      * so the same prompt is never shown twice in a row and recently shown prompts are skipped.
      */
     fun signature(spec: ChallengeSpec): String = when (spec) {
+        ChallengeSpec.None -> "none"
         is ChallengeSpec.Hold -> "hold:${spec.holdMs}"
         is ChallengeSpec.Math -> "math:${spec.question}"
         is ChallengeSpec.TextInput -> "text:${spec.phrase}"
@@ -172,9 +197,10 @@ object ChallengeEngine {
         is ChallengeSpec.ShakeCount -> "shake:${spec.targetShakes}"
         is ChallengeSpec.Riddle -> "riddle:${spec.question}"
         is ChallengeSpec.Stroop -> {
-            // Full signature over every round (Phase 2, finding 12): first-round-only
-            // signatures collided between distinct challenges and shrank the usable pool.
-            val rounds = spec.wordIndices.zip(spec.inkIndices).joinToString(",") { (w, i) -> "$w-$i" }
+            // Full signature over every round and all three attributes + prompt (Phase 2, finding 12).
+            val rounds = spec.wordIndices.indices.joinToString(",") { r ->
+                "${spec.wordIndices[r]}-${spec.inkIndices.getOrElse(r) { -1 }}-${spec.bgIndices.getOrElse(r) { -1 }}-${spec.prompt(r)}"
+            }
             "stroop:$rounds"
         }
         is ChallengeSpec.Memory -> "memory:${spec.code}"
@@ -182,6 +208,9 @@ object ChallengeEngine {
         is ChallengeSpec.TapCount -> "tap:${spec.targetTaps}"
         is ChallengeSpec.GuessNumber -> "guess:${spec.secret}:${spec.maxValue}"
     }
+
+    /** Active (non-plain) challenge types counted in statistics. */
+    val activeChallengeTypes: List<ChallengeType> = ChallengeType.entries.filter { it != ChallengeType.NO_CHALLENGE }
 
     private val rotatableTypes = setOf(
         ChallengeType.MATH,
@@ -346,16 +375,24 @@ object ChallengeEngine {
             ChallengeDifficulty.NORMAL -> 4
             ChallengeDifficulty.HARD -> 5
         }
+        // Every round observes all three prompts at least once across the challenge (rounds >= 3),
+        // so a player always experiences background, ink and word-content questions.
+        val shuffledPrompts = StroopPrompt.entries.shuffled(random)
+        val promptList = MutableList(rounds) { index -> shuffledPrompts[index % shuffledPrompts.size] }
+        promptList.shuffle(random)
+
         val words = mutableListOf<Int>()
         val inks = mutableListOf<Int>()
+        val backgrounds = mutableListOf<Int>()
         repeat(rounds) {
-            val word = random.nextInt(stroopColors.size)
-            var ink = random.nextInt(stroopColors.size)
-            if (ink == word) ink = (ink + 1 + random.nextInt(stroopColors.size - 1)) % stroopColors.size
-            words += word
-            inks += ink
+            // Three distinct colours: word meaning != ink != background, and the ink stays
+            // legible on the background while both clash with the written colour name.
+            val picked = (stroopColors.indices).shuffled(random).take(3)
+            words += picked[0]
+            inks += picked[1]
+            backgrounds += picked[2]
         }
-        return ChallengeSpec.Stroop(words, inks)
+        return ChallengeSpec.Stroop(words, inks, backgrounds, promptList)
     }
 
     private fun generateMemory(difficulty: ChallengeDifficulty, random: Random): ChallengeSpec.Memory {
@@ -437,8 +474,10 @@ object ChallengeEngine {
     fun isRiddleCorrect(spec: ChallengeSpec.Riddle, optionIndex: Int): Boolean =
         optionIndex == spec.correctIndex
 
+    /** Validates the selected colour against the round's active prompt (ink / background / word). */
     fun isStroopRoundCorrect(spec: ChallengeSpec.Stroop, round: Int, selectedColorIndex: Int): Boolean =
-        round in spec.inkIndices.indices && selectedColorIndex == spec.inkIndices[round]
+        round in spec.inkIndices.indices && selectedColorIndex >= 0 &&
+            selectedColorIndex == spec.expectedIndex(round)
 
     fun isMemoryCorrect(spec: ChallengeSpec.Memory, input: String): Boolean =
         input.trim() == spec.code

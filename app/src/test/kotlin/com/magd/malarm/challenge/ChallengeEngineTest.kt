@@ -21,6 +21,7 @@ class ChallengeEngineTest {
                 for (lang in languages) {
                     val spec = ChallengeEngine.generate(type, difficulty, lang, Random(7))
                     when (type) {
+                        ChallengeType.NO_CHALLENGE -> assertTrue(spec is ChallengeSpec.None)
                         ChallengeType.HOLD -> assertTrue(spec is ChallengeSpec.Hold)
                         ChallengeType.MATH -> assertTrue(spec is ChallengeSpec.Math)
                         ChallengeType.TEXT_INPUT -> assertTrue(spec is ChallengeSpec.TextInput)
@@ -227,7 +228,7 @@ class ChallengeEngineTest {
     // ---------- Stroop ----------
 
     @Test
-    fun stroopNeverMatchesInkToWordAndChecksInkColour() {
+    fun stroopUsesThreeDistinctColoursAndValidatesTheAskedAttribute() {
         val random = Random(23)
         val expectedRounds = mapOf(
             ChallengeDifficulty.EASY to 3,
@@ -240,23 +241,43 @@ class ChallengeEngineTest {
                 val rounds = expectedRounds.getValue(difficulty)
                 assertEquals(rounds, spec.wordIndices.size)
                 assertEquals(rounds, spec.inkIndices.size)
+                assertEquals(rounds, spec.bgIndices.size)
+                assertEquals(rounds, spec.prompts.size)
+                // Every prompt type appears in each challenge.
+                assertEquals(StroopPrompt.entries.toSet(), spec.prompts.toSet())
                 for (round in 0 until rounds) {
                     val word = spec.wordIndices[round]
                     val ink = spec.inkIndices[round]
+                    val bg = spec.bgIndices[round]
                     assertTrue(word in ChallengeEngine.stroopColors.indices)
                     assertTrue(ink in ChallengeEngine.stroopColors.indices)
-                    assertNotEquals(word, ink)
-                    assertTrue(ChallengeEngine.isStroopRoundCorrect(spec, round, ink))
-                    // picking the colour named by the word is wrong
-                    assertFalse(ChallengeEngine.isStroopRoundCorrect(spec, round, word))
+                    assertTrue(bg in ChallengeEngine.stroopColors.indices)
+                    assertEquals(3, setOf(word, ink, bg).size)
+                    val expected = spec.expectedIndex(round)
+                    assertTrue(expected in setOf(word, ink, bg))
+                    assertTrue(ChallengeEngine.isStroopRoundCorrect(spec, round, expected))
                     for (other in ChallengeEngine.stroopColors.indices) {
-                        if (other != ink) assertFalse(ChallengeEngine.isStroopRoundCorrect(spec, round, other))
+                        if (other != expected) assertFalse(ChallengeEngine.isStroopRoundCorrect(spec, round, other))
                     }
                 }
-                assertFalse(ChallengeEngine.isStroopRoundCorrect(spec, -1, spec.inkIndices[0]))
-                assertFalse(ChallengeEngine.isStroopRoundCorrect(spec, rounds, spec.inkIndices[0]))
+                assertFalse(ChallengeEngine.isStroopRoundCorrect(spec, -1, spec.expectedIndex(0)))
+                assertFalse(ChallengeEngine.isStroopRoundCorrect(spec, rounds, spec.expectedIndex(0)))
             }
         }
+    }
+
+    @Test
+    fun noChallengeIsPlainAndNotRotated() {
+        val spec = ChallengeEngine.generate(ChallengeType.NO_CHALLENGE, ChallengeDifficulty.NORMAL, ChallengeLang.AR, Random(7))
+        assertEquals(ChallengeSpec.None, spec)
+        assertEquals("none", ChallengeEngine.signature(spec))
+        assertEquals(
+            spec,
+            ChallengeEngine.generateDifferent(
+                ChallengeType.NO_CHALLENGE, ChallengeDifficulty.HARD, ChallengeLang.EN,
+                avoidSignatures = listOf("none"), random = Random(7)
+            )
+        )
     }
 
     @Test

@@ -13,6 +13,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -104,13 +106,18 @@ fun AlarmsScreen(
     val scrollState = rememberScrollState()
     var templatesOpen by remember { mutableStateOf(false) }
 
-    Column(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
             .verticalScroll(scrollState)
             .padding(horizontal = 18.dp)
-            .padding(top = 14.dp, bottom = 150.dp)
+            .padding(top = 14.dp, bottom = 150.dp),
+        contentAlignment = Alignment.TopCenter
     ) {
+        // Wide screens (tablets / landscape phones): cap the reading width and lay alarm cards
+        // out in two columns instead of stretching one tall narrow column across the display.
+        val wide = maxWidth >= 720.dp
+        Column(modifier = Modifier.widthIn(max = if (wide) 980.dp else 640.dp)) {
         ScreenHeader(
             title = s.homeGreeting,
             subtitle = s.tagline,
@@ -172,28 +179,37 @@ fun AlarmsScreen(
             )
         } else {
             val sorted = remember(state.alarms) { state.alarms.sortedWith(compareBy<Alarm> { it.hour * 60 + it.minute }.thenBy { it.id }) }
-            Column(
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                sorted.forEachIndexed { index, alarm ->
-                    val animDelay = index * 60
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .animateEntrance(delayMs = animDelay, slideDistance = 24.dp)
+            val rows = if (wide) sorted.chunked(2) else sorted.map { listOf(it) }
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                rows.forEachIndexed { rowIndex, rowAlarms ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        AlarmCard(
-                            alarm = alarm,
-                            use24Hour = settings.use24Hour,
-                            onEdit = { onEditAlarm(alarm.id) },
-                            onToggle = { onToggleAlarm(alarm.id, it) },
-                            onDuplicate = { onDuplicateAlarm(alarm.id) },
-                            onSkipNext = { onSkipNext(alarm.id) },
-                            onDelete = { onDeleteAlarm(alarm.id) }
-                        )
+                        rowAlarms.forEachIndexed { colIndex, alarm ->
+                            val animDelay = (rowIndex * 2 + colIndex) * 60
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .animateEntrance(delayMs = animDelay, slideDistance = 24.dp)
+                            ) {
+                                AlarmCard(
+                                    alarm = alarm,
+                                    use24Hour = settings.use24Hour,
+                                    now = now,
+                                    onEdit = { onEditAlarm(alarm.id) },
+                                    onToggle = { onToggleAlarm(alarm.id, it) },
+                                    onDuplicate = { onDuplicateAlarm(alarm.id) },
+                                    onSkipNext = { onSkipNext(alarm.id) },
+                                    onDelete = { onDeleteAlarm(alarm.id) }
+                                )
+                            }
+                        }
+                        if (wide && rowAlarms.size < 2) Spacer(Modifier.weight(1f))
                     }
                 }
             }
+        }
         }
     }
 
@@ -468,6 +484,7 @@ private fun PermissionBanner(onOpenSettings: () -> Unit) {
 private fun AlarmCard(
     alarm: Alarm,
     use24Hour: Boolean,
+    now: Long,
     onEdit: () -> Unit,
     onToggle: (Boolean) -> Unit,
     onDuplicate: () -> Unit,
@@ -481,6 +498,10 @@ private fun AlarmCard(
     val timeColor = if (alarm.enabled) p.text else p.textMuted
     val defaultLabel = if (s.arabic) "منبه" else "Alarm"
     val label = alarm.label.ifBlank { defaultLabel }
+    val nextTrigger = remember(alarm, now) {
+        if (alarm.enabled && !alarm.skipNext) AlarmScheduler.computeNextTrigger(alarm, now) else null
+    }
+    val countdownText = nextTrigger?.let { s.afterDuration(TimeUtils.formatCountdown(it - now, s.arabic)) }
 
     GlassCard(
         onClick = onEdit,
@@ -580,6 +601,18 @@ private fun AlarmCard(
                     style = MaterialTheme.typography.labelSmall,
                     color = p.accent,
                     maxLines = 1
+                )
+            }
+            if (countdownText != null) {
+                Text(
+                    text = countdownText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (alarm.enabled) p.accent else p.textMuted,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(if (alarm.enabled) p.accentSoft else p.cardStrong)
+                        .padding(horizontal = 9.dp, vertical = 5.dp)
                 )
             }
             Text(

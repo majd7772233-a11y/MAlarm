@@ -459,8 +459,18 @@ class Strings(val arabic: Boolean) {
     fun ringShakeProgress(current: Int, target: Int) = t("$current من $target هزة", "$current of $target shakes")
     val ringShakeHint = t("هزّ الهاتف بقوة", "Shake the phone firmly")
     val ringRiddleTitle = t("حل اللغز", "Solve the riddle")
-    val ringStroopTitle = t("اختر لون الحبر لا الكلمة", "Pick the ink colour, not the word")
+    val ringStroopTitle = t("تحدّي الألوان الثلاثي", "Triple colour clash")
+    fun ringStroopPrompt(prompt: com.magd.malarm.challenge.StroopPrompt) = when (prompt) {
+        com.magd.malarm.challenge.StroopPrompt.INK -> t("اختر لون الكلمة", "Pick the ink colour")
+        com.magd.malarm.challenge.StroopPrompt.BACKGROUND -> t("اختر لون الخلفية", "Pick the background colour")
+        com.magd.malarm.challenge.StroopPrompt.WORD -> t("اختر محتوى الكلمة", "Pick the word's meaning")
+    }
     fun ringStroopProgress(round: Int, total: Int) = t("الجولة $round من $total", "Round $round of $total")
+    val ringStopAlarm = t("إيقاف المنبه", "Stop alarm")
+    val ringPlainHeader = t("حان وقت المنبه", "It's time to wake up")
+    val previewAlarm = t("معاينة المنبه", "Preview alarm")
+    val previewAlarmHint = t("جرّب الصوت والاهتزاز كما ضُبطا، دون تفعيل المنبه أو جدولته", "Try the sound and vibration as configured, without enabling or scheduling the alarm")
+    fun alarmSetAfter(text: String) = t("تم ضبط المنبه بعد $text", "Alarm set in $text")
     val ringReverseTitle = t("اكتب الكلمة معكوسة", "Type the word backwards")
     val ringTapTitle = t("اضغط الزر مرات محددة", "Tap the button exactly this many times")
     fun ringTapCount(n: Int, target: Int) = t("$n / $target", "$n / $target")
@@ -493,6 +503,7 @@ class Strings(val arabic: Boolean) {
 
     // Challenge names + hints
     fun challengeName(type: ChallengeType): String = when (type) {
+        ChallengeType.NO_CHALLENGE -> t("بدون تحدي", "No challenge")
         ChallengeType.HOLD -> t("اضغط باستمرار", "Hold")
         ChallengeType.MATH -> t("عملية حسابية", "Math")
         ChallengeType.TEXT_INPUT -> t("كتابة عبارة", "Type phrase")
@@ -510,6 +521,7 @@ class Strings(val arabic: Boolean) {
     }
 
     fun challengeHint(type: ChallengeType): String = when (type) {
+        ChallengeType.NO_CHALLENGE -> t("منبه عادي: اضغط إيقاف المنبه عند الرنين", "Regular alarm: just tap Stop when it rings")
         ChallengeType.HOLD -> t("اضغط مطولًا على الدائرة حتى تكتمل", "Press and hold the circle until it fills")
         ChallengeType.MATH -> t("حل عملية حسابية سريعة", "Solve a quick arithmetic problem")
         ChallengeType.TEXT_INPUT -> t("اكتب عبارة الاستيقاظ كما هي", "Type the wake-up phrase exactly")
@@ -519,7 +531,7 @@ class Strings(val arabic: Boolean) {
         ChallengeType.WALKING -> t("امشِ خطوات حقيقية لإيقاف الرنين", "Walk real steps to stop the ringing")
         ChallengeType.SHAKE_COUNT -> t("هزّ الهاتف عدة مرات", "Shake the phone several times")
         ChallengeType.RIDDLE -> t("اختر الإجابة الصحيحة للغز", "Choose the right answer to a riddle")
-        ChallengeType.STROOP -> t("اختر لون الحبر المتعارض مع الكلمة", "Pick the ink color that clashes with the word")
+        ChallengeType.STROOP -> t("اختر لون الخلفية أو لون الكلمة أو محتواها حسب المطلوب", "Pick the background colour, ink colour or word meaning as asked")
         ChallengeType.MEMORY -> t("احفظ رمزًا ثم اكتبه بعد اختفائه", "Memorize a code and type it after it hides")
         ChallengeType.REVERSE -> t("اكتب الكلمة من آخر حرف", "Type the word from last letter to first")
         ChallengeType.TAP_COUNT -> t("اضغط الزر العدد المطلوب من المرات", "Tap the button the required number of times")

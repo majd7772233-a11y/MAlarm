@@ -298,9 +298,9 @@ fun StatisticsScreen(
                 tint = p.points,
                 label = s.challengeTypesTried,
                 value = if (s.arabic) {
-                    "${summary.completedChallenges} من ${com.magd.malarm.data.ChallengeType.entries.size}"
+                    "${summary.completedChallenges} من ${com.magd.malarm.challenge.ChallengeEngine.activeChallengeTypes.size}"
                 } else {
-                    "${summary.completedChallenges} / ${com.magd.malarm.data.ChallengeType.entries.size}"
+                    "${summary.completedChallenges} / ${com.magd.malarm.challenge.ChallengeEngine.activeChallengeTypes.size}"
                 }
             )
             if (summary.totalSuccesses > 0) {

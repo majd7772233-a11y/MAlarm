@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -143,15 +144,16 @@ private fun MainContent(app: MAlarmApp, state: AppState) {
     }
 
     var tab by rememberSaveable { mutableStateOf(MainTab.ALARMS) }
-    var editorOpen by remember { mutableStateOf(false) }
-    var editorIsNew by remember { mutableStateOf(true) }
-    var editorAlarm by remember { mutableStateOf<Alarm?>(null) }
+    var editorOpen by app::editorOpen
+    var editorIsNew by app::editorIsNew
+    var editorAlarm by app::editorAlarm
     var quickOpen by remember { mutableStateOf(false) }
     var aboutOpen by remember { mutableStateOf(false) }
 
-    // Tool state lives above the tab content so stopwatch/timer keep counting across tabs.
-    val stopwatch = remember { StopwatchState() }
-    val timer = remember { TimerState() }
+    // Tool state lives in the application so stopwatch/timer survive both tab switches and
+    // portrait/landscape activity recreation.
+    val stopwatch = app.stopwatch
+    val timer = app.timer
     // System timer (Phase 3): arm/cancel the AlarmManager-backed timer with the UI timer.
     SideEffect {
         timer.systemTimerHook = { running, remainingMs ->
@@ -246,6 +248,17 @@ private fun MainContent(app: MAlarmApp, state: AppState) {
 
     fun toast(message: String) = Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
 
+    /** Confirms an alarm was created and tells the user when it will ring next. */
+    fun toastAlarmSet(alarm: Alarm) {
+        val now = System.currentTimeMillis()
+        val trigger = com.magd.malarm.alarm.AlarmScheduler.computeNextTrigger(alarm, now)
+        if (trigger != null) {
+            toast(s.alarmSetAfter(com.magd.malarm.data.TimeUtils.formatCountdown(trigger - now, s.arabic)))
+        } else {
+            toast(s.savedAlarm)
+        }
+    }
+
     fun closeEditor() {
         editorOpen = false
         editorAlarm = null
@@ -277,7 +290,7 @@ private fun MainContent(app: MAlarmApp, state: AppState) {
         val saved = app.repository.saveAlarm(toSave)
         if (saved.enabled) app.scheduler.schedule(saved) else app.scheduler.cancel(saved.id)
         closeEditor()
-        toast(s.savedAlarm)
+        if (editorIsNew && saved.enabled) toastAlarmSet(saved) else toast(s.savedAlarm)
     }
 
     fun duplicateDraft(draft: Alarm) {
@@ -291,7 +304,7 @@ private fun MainContent(app: MAlarmApp, state: AppState) {
         val saved = app.repository.saveAlarm(copy)
         app.scheduler.schedule(saved)
         closeEditor()
-        toast(s.savedAlarm)
+        toastAlarmSet(saved)
     }
 
     fun duplicateExisting(id: Int) {
@@ -304,7 +317,7 @@ private fun MainContent(app: MAlarmApp, state: AppState) {
         )
         val saved = app.repository.saveAlarm(copy)
         app.scheduler.schedule(saved)
-        toast(s.savedAlarm)
+        toastAlarmSet(saved)
     }
 
     fun deleteAlarm(id: Int) {
@@ -344,7 +357,7 @@ private fun MainContent(app: MAlarmApp, state: AppState) {
         )
         val saved = app.repository.saveAlarm(alarm)
         app.scheduler.schedule(saved)
-        toast(s.quickCreated)
+        toastAlarmSet(saved)
     }
 
     BackHandler(enabled = editorOpen) { closeEditor() }
@@ -361,8 +374,10 @@ private fun MainContent(app: MAlarmApp, state: AppState) {
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxWidth()
+                        .fillMaxWidth(),
+                    contentAlignment = Alignment.TopCenter
                 ) {
+                    Column(modifier = Modifier.fillMaxWidth().widthIn(max = 980.dp)) {
                     when (tab) {
                         MainTab.ALARMS -> AlarmsScreen(
                             state = state,
@@ -387,7 +402,7 @@ private fun MainContent(app: MAlarmApp, state: AppState) {
                                     template.toAlarm(app.repository.state.value.settings)
                                 )
                                 app.scheduler.schedule(saved)
-                                toast(s.templatesCreated)
+                                toastAlarmSet(saved)
                             }
                         )
                         MainTab.TOOLS -> ToolsScreen(
@@ -418,24 +433,37 @@ private fun MainContent(app: MAlarmApp, state: AppState) {
                             }
                         )
                     }
+                    }
                 }
-                BottomNavBar(
-                    current = tab,
-                    onSelect = { tab = it }
-                )
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
+                    BottomNavBar(
+                        current = tab,
+                        onSelect = { tab = it },
+                        modifier = Modifier.widthIn(max = 980.dp)
+                    )
+                }
             }
 
             if (tab == MainTab.ALARMS && !editorOpen && !aboutOpen) {
                 Box(
                     modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .navigationBarsPadding()
-                        .padding(end = 18.dp, bottom = 92.dp)
+                        .fillMaxWidth()
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding(),
+                    contentAlignment = Alignment.BottomCenter
                 ) {
-                    AddAlarmFab(
-                        onClick = { openNewAlarm() },
-                        onLongClick = { quickOpen = true }
-                    )
+                    Box(
+                        modifier = Modifier
+                            .widthIn(max = 980.dp)
+                            .fillMaxWidth()
+                            .padding(end = 18.dp, bottom = 92.dp),
+                        contentAlignment = Alignment.BottomEnd
+                    ) {
+                        AddAlarmFab(
+                            onClick = { openNewAlarm() },
+                            onLongClick = { quickOpen = true }
+                        )
+                    }
                 }
             }
 
@@ -505,11 +533,11 @@ private fun MainContent(app: MAlarmApp, state: AppState) {
 }
 
 @Composable
-private fun BottomNavBar(current: MainTab, onSelect: (MainTab) -> Unit) {
+private fun BottomNavBar(current: MainTab, onSelect: (MainTab) -> Unit, modifier: Modifier = Modifier) {
     val p = LocalPalette.current
     val s = LocalStrings.current
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
             .padding(horizontal = 14.dp, vertical = 10.dp)

@@ -4,6 +4,25 @@ All notable changes to MAlarm are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.3] - 2026-12-30
+
+### Added
+- Portrait and landscape support on phones and tablets: removed orientation locks, responsive
+  two-column alarm list and two-column landscape ringing screen, width caps for tablets, and
+  application-scoped timer/stopwatch/editor state so rotation never loses progress.
+- "No challenge" (`NO_CHALLENGE`) option for regular alarms: ringing screen shows a Stop alarm
+  button instead of a challenge, with snooze preserved; statistics still count 14 active challenge
+  types.
+- "Preview alarm" in the editor: plays the configured tone, vibration and gradual wake for preview
+  only, without enabling or scheduling the alarm.
+- Live "rings in" countdown on every alarm card and a creation toast stating when the alarm will
+  ring (new alarm, quick alarm, duplicate and template creation).
+
+### Changed
+- Upgraded the Stroop colour challenge to three attributes per card: background colour, ink colour
+  and word meaning, with a prompt asking for one of the three; every round uses three distinct
+  colours and every mistake rotates to a fresh card and prompt.
+
 ## [1.0.2] - 2026-12-29
 
 ### Fixed
@@ -65,6 +84,7 @@ First public release.
 - Official site in `site/`, deployed to GitHub Pages by GitHub Actions
 - Unit test suite (107 tests)
 
+[1.0.3]: https://github.com/majd7772233-a11y/MAlarm/releases/tag/v1.0.3
 [1.0.2]: https://github.com/majd7772233-a11y/MAlarm/releases/tag/v1.0.2
 [1.0.1]: https://github.com/majd7772233-a11y/MAlarm/releases/tag/v1.0.1
 [1.0.0]: https://github.com/majd7772233-a11y/MAlarm/releases/tag/v1.0.0

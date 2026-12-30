@@ -136,6 +136,7 @@ fun RingChallengePanel(
     Column(modifier = modifier.fillMaxWidth()) {
         key(rotation, current) {
             when (current) {
+                ChallengeSpec.None -> Unit
                 is ChallengeSpec.Hold -> HoldChallenge(current, onSolved)
                 is ChallengeSpec.Math -> MathChallenge(current, s.arabic, onSolved, flagWrong)
                 is ChallengeSpec.TextInput -> TextChallenge(current, s.arabic, onSolved, flagWrong)
@@ -795,24 +796,38 @@ private fun StroopChallenge(spec: ChallengeSpec.Stroop, lang: ChallengeLang, onS
     val safeRound = round.coerceIn(0, (total - 1).coerceAtLeast(0))
     val wordIndex = spec.wordIndices[safeRound]
     val inkIndex = spec.inkIndices[safeRound]
+    val bgIndex = spec.bgIndex(safeRound)
+    val prompt = spec.prompt(safeRound)
     val inkColor = Color(ChallengeEngine.stroopColors[inkIndex].argb.toInt())
+    val bgColor = if (bgIndex in ChallengeEngine.stroopColors.indices) {
+        Color(ChallengeEngine.stroopColors[bgIndex].argb.toInt())
+    } else p.accentSoft
 
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-        Instruction(s.ringStroopTitle, s.ringStroopProgress(safeRound + 1, total))
+        Instruction(
+            s.ringStroopPrompt(prompt),
+            "${s.ringStroopTitle} • ${s.ringStroopProgress(safeRound + 1, total)}"
+        )
         Spacer(Modifier.height(12.dp))
         ProgressBar(fraction = (safeRound.toFloat()) / total.coerceAtLeast(1))
         Spacer(Modifier.height(14.dp))
-        GlassCard(
-            containerColor = p.accentSoft,
-            borderColor = p.accent.copy(alpha = 0.32f),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 24.dp)
+        // The word is drawn in [inkColor] on a [bgColor] tile while naming a third colour
+        // ([wordIndex]): the player must pick the attribute named by [prompt].
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(24.dp))
+                .background(bgColor)
+                .border(2.dp, p.border, RoundedCornerShape(24.dp))
+                .padding(horizontal = 16.dp, vertical = 26.dp),
+            contentAlignment = Alignment.Center
         ) {
             Text(
                 text = ChallengeEngine.colorName(wordIndex, lang),
                 style = MaterialTheme.typography.displayMedium,
                 color = inkColor,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth()
+                maxLines = 1
             )
         }
         Spacer(Modifier.height(14.dp))
@@ -838,6 +853,7 @@ private fun StroopChallenge(spec: ChallengeSpec.Stroop, lang: ChallengeLang, onS
                                     round = safeRound + 1
                                 }
                             } else {
+                                // Wrong answer rotates to a fresh card (new colours + prompts).
                                 onWrong()
                                 round = 0
                             }

@@ -267,7 +267,10 @@ class AlarmRepository(context: Context) {
         var progress = state.progress.copy(
             stats = stats,
             points = state.progress.points + pointsEarned,
-            completedChallengeTypes = state.progress.completedChallengeTypes + alarm.challengeType.name,
+            // A plain (challenge-free) alarm is not a challenge type tried.
+            completedChallengeTypes = if (alarm.challengeType == ChallengeType.NO_CHALLENGE) {
+                state.progress.completedChallengeTypes
+            } else state.progress.completedChallengeTypes + alarm.challengeType.name,
             // Night Owl: a real wake-up completed in the 00:00–04:59 window (Phase 2 fix).
             lateNightSets = state.progress.lateNightSets + if (hour in 0..4) 1 else 0,
             fastestSolveMs = if (state.progress.fastestSolveMs == 0L) solveMs.coerceAtLeast(1L)

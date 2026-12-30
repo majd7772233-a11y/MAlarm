@@ -6,7 +6,9 @@ import java.util.Locale
 enum class ChallengeType {
     HOLD, MATH, TEXT_INPUT, SORT_NUMBERS, ODD_ONE_OUT, DRAW_PATTERN,
     WALKING, SHAKE_COUNT, RIDDLE, STROOP, MEMORY, REVERSE,
-    TAP_COUNT, GUESS_NUMBER
+    TAP_COUNT, GUESS_NUMBER,
+    /** Regular alarm with no challenge: the ringing screen only asks to stop/snooze. */
+    NO_CHALLENGE
 }
 
 enum class ChallengeDifficulty { EASY, NORMAL, HARD }

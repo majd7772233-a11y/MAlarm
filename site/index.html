@@ -402,7 +402,7 @@
           </h1>
 
           <p class="text-base sm:text-lg muted max-w-xl leading-relaxed" data-i18n="hero_desc">
-            المنبه الذي لا يكتفي بالرنين، بل يوقظ عقلك وجسمك بلطف عبر <strong class="text-white">14 تحديًا ممتعًا</strong>، وقوالب جاهزة بلمسة واحدة، وويدجت للشاشة الرئيسية، وحاسبة دورات النوم، ونظام نقاط وإنجازات يحوّل صباحك إلى عادة تحبها.
+            المنبه الذي لا يكتفي بالرنين، بل يوقظ عقلك وجسمك بلطف عبر <strong class="text-white">14 تحديًا ممتعًا</strong> أو كمنبه عادي بلا تحدٍّ، مع معاينة كاملة قبل الحفظ، وعدّ انداز يوضح موعد الرنين، ودعم الوضع الطولي والعرضي على الهواتف والتابلت، وقوالب جاهزة وويدجت وحاسبة دورات النوم ونظام نقاط وإنجازات.
           </p>
 
           <div class="flex flex-wrap gap-3 pt-1">
@@ -493,7 +493,7 @@
           <div class="w-12 h-12 rounded-2xl flex items-center justify-center text-violet-300 mb-4" style="background:rgba(109,59,232,0.25);"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-6 h-6 shrink-0" aria-hidden="true"><path d="M12 2H2v10l9.29 9.29c.94.94 2.48.94 3.42 0l6.58-6.58c.94-.94.94-2.48 0-3.42L12 2Z"/><path d="M7 7h.01"/></svg></div>
           <h3 class="font-extrabold text-lg mb-2" data-i18n="f2_t">7 تصنيفات ترتّب يومك</h3>
           <p class="text-sm muted leading-relaxed" data-i18n="f2_d">
-            ميّز منبهاتك بين: عام، عمل، دراسة، رياضة، صلاة، صحة، ونوم — مع نغمة مخصصة لكل منبه ومعاينة فورية للصوت قبل النوم.
+            ميّز منبهاتك بين: عام، عمل، دراسة، رياضة، صلاة، صحة، ونوم — مع نغمة مخصصة لكل منبه و«معاينة المنبه» التي تشغّل الصوت والاهتزاز والتصاعد التدريجي كما ضُبطت دون جدولة المنبه، وبطاقة تعرض بعد كم سيرن، ورسالة تأكيد عند الإنشاء.
           </p>
         </div>
 
@@ -604,6 +604,7 @@
               <option value="REVERSE">الكلمة المعكوسة</option>
               <option value="TAP_COUNT">الضغط مرات محددة</option>
               <option value="GUESS_NUMBER">تخمين الرقم السري</option>
+              <option value="NO_CHALLENGE">بدون تحدي (منبه عادي)</option>
             </select>
           </label>
 
@@ -657,6 +658,7 @@
             <button data-sim="TEXT" class="tab-btn px-3.5 py-2 rounded-xl glass text-xs font-bold">كتابة عبارة</button>
             <button data-sim="TAP_COUNT" class="tab-btn px-3.5 py-2 rounded-xl glass text-xs font-bold">عدد الضغطات</button>
             <button data-sim="GUESS_NUMBER" class="tab-btn px-3.5 py-2 rounded-xl glass text-xs font-bold">تخمين الرقم</button>
+            <button data-sim="NO_CHALLENGE" class="tab-btn px-3.5 py-2 rounded-xl glass text-xs font-bold">بدون تحدي</button>
           </div>
 
           <div class="flex items-center gap-1.5 shrink-0">
@@ -918,7 +920,7 @@
             </div>
 
             <div class="flex flex-wrap items-center justify-center md:justify-start gap-4 text-[11px] muted pt-1">
-              <span id="gh-version-meta">الإصدار: 1.0.2</span>
+              <span id="gh-version-meta">الإصدار: 1.0.3</span>
               <span id="gh-size-meta"></span>
               <span id="gh-date-meta"></span>
             </div>
@@ -1020,7 +1022,7 @@
               </div>
             </div>
             <p class="text-sm muted leading-relaxed">
-              تطبيقك اليومي للاستيقاظ بنشاط عبر 14 تحديًا ممتعًا، قوالب جاهزة، ويدجت أنيق، وحاسبة دورات النوم — بخصوصية كاملة على جهازك.
+              تطبيقك اليومي للاستيقاظ بنشاط عبر 14 تحديًا ممتعًا أو منبه عادي بلا تحدٍّ، مع معاينة المنبه، وعدّ موعد الرنين، ودعم الطولي والعرضي، وقوالب جاهزة وويدجت أنيق — بخصوصية كاملة على جهازك.
             </p>
             <a href="#download" class="btn-primary px-5 py-2.5 rounded-xl text-xs font-bold inline-flex items-center gap-2">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-4 h-4 shrink-0" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg><span>تحميل آخر إصدار</span>
@@ -1142,11 +1144,12 @@
     { id: 'WALKING', icon: I.walk, ar: 'المشي', en: 'Walking', desc: 'انهض وامشِ عدة خطوات حقيقية لإيقاف الرنين.', descEn: 'Get up and walk real steps to silence the alarm.' },
     { id: 'SHAKE_COUNT', icon: I.shake, ar: 'هز الهاتف', en: 'Shake', desc: 'هزّ هاتفك بقوة عدة مرات لتستعيد نشاطك.', descEn: 'Shake your phone firmly to energize your morning.' },
     { id: 'RIDDLE', icon: I.riddle, ar: 'لغز', en: 'Riddle', desc: 'فكّر بسرعة واختر الإجابة الصحيحة للغز.', descEn: 'Think quickly and pick the right answer to a riddle.' },
-    { id: 'STROOP', icon: I.stroop, ar: 'تطابق الألوان', en: 'Color clash', desc: 'اختر لون الحبر وليس الكلمة المكتوبة لاختبار انتباهك!', descEn: 'Pick the ink color, not the word, to test your attention!' },
+    { id: 'STROOP', icon: I.stroop, ar: 'تطابق الألوان الثلاثي', en: 'Triple colour clash', desc: 'لكل بطاقة لون خلفية ولون حبر ومحتوى كلمة، ويطلب منك اختيار أحدها بالتناوب، ويتغير السؤال مع كل خطأ!', descEn: 'Each card has a background colour, ink colour and word meaning; pick whichever is asked, rotating on every mistake!' },
     { id: 'MEMORY', icon: I.memory, ar: 'ذاكرة الأرقام', en: 'Memory code', desc: 'احفظ رمزًا رقميًا قصيرًا ثم اكتبه بعد اختفائه.', descEn: 'Memorize a short numeric code and type it once hidden.' },
     { id: 'REVERSE', icon: I.reverse, ar: 'الكلمة المعكوسة', en: 'Reverse word', desc: 'اكتب الكلمة من آخر حرف إلى أول حرف.', descEn: 'Type the word backwards from last letter to first.' },
     { id: 'TAP_COUNT', icon: I.tap, ar: 'عدد الضغطات', en: 'Tap count', desc: 'اضغط بسرعة على الزر عدد المرات المطلوب لإيقاف الرنين.', descEn: 'Tap the button the required number of times to stop ringing.' },
-    { id: 'GUESS_NUMBER', icon: I.guess, ar: 'تخمين الرقم السري', en: 'Guess number', desc: 'خمّن الرقم السري بمساعدة تلميحات أكبر أو أصغر.', descEn: 'Guess the secret number using higher or lower hints.' }
+    { id: 'GUESS_NUMBER', icon: I.guess, ar: 'تخمين الرقم السري', en: 'Guess number', desc: 'خمّن الرقم السري بمساعدة تلميحات أكبر أو أصغر.', descEn: 'Guess the secret number using higher or lower hints.' },
+    { id: 'NO_CHALLENGE', icon: I.hold, ar: 'بدون تحدي', en: 'No challenge', desc: 'منبه عادي بلا أي تحدٍّ: يكفي الضغط على «إيقاف المنبه» عند الرنين.', descEn: 'A regular alarm with no challenge: just tap Stop alarm when it rings.' }
   ];
 
   const STROOP_COLORS = [
@@ -1157,6 +1160,30 @@
     { ar: 'بنفسجي', en: 'Purple', hex: '#8E24AA' },
     { ar: 'برتقالي', en: 'Orange', hex: '#FB8C00' }
   ];
+  const STROOP_PROMPTS = [
+    { id: 'INK', ar: 'اختر لون الكلمة', en: 'Pick the ink colour' },
+    { id: 'BACKGROUND', ar: 'اختر لون الخلفية', en: 'Pick the background colour' },
+    { id: 'WORD', ar: 'اختر محتوى الكلمة', en: "Pick the word's meaning" }
+  ];
+  // Mirrors the app's upgraded Stroop: three distinct colours (word / ink / background)
+  // and one of three prompts per card, rotating on every wrong answer.
+  function makeStroopRound() {
+    const picked = [...STROOP_COLORS.keys()].sort(() => Math.random() - 0.5).slice(0, 3);
+    const prompt = STROOP_PROMPTS[randInt(0, STROOP_PROMPTS.length - 1)];
+    const wordIdx = picked[0], inkIdx = picked[1], bgIdx = picked[2];
+    const expected = prompt.id === 'INK' ? inkIdx : prompt.id === 'BACKGROUND' ? bgIdx : wordIdx;
+    return { wordIdx, inkIdx, bgIdx, prompt, expected };
+  }
+  function stroopCardHtml(r, big) {
+    const c = STROOP_COLORS, sz = big ? 'text-6xl' : 'text-5xl';
+    return `
+      <div class="text-xs muted font-bold mb-2">${isAr ? r.prompt.ar : r.prompt.en}</div>
+      <div class="${sz} font-black my-2 rounded-2xl px-6 py-3 border border-white/20"
+           style="background:${c[r.bgIdx].hex};color:${c[r.inkIdx].hex};">${isAr ? c[r.wordIdx].ar : c[r.wordIdx].en}</div>
+      <div class="flex flex-wrap justify-center gap-2 mt-2">
+        ${c.map((x, i) => `<button data-stroop="${i}" class="stroop-btn px-3.5 py-2 rounded-xl glass text-xs font-bold hover:scale-105 transition">${isAr ? x.ar : x.en}</button>`).join('')}
+      </div>`;
+  }
 
   const RIDDLES = [
     { q: 'ما الشيء الذي له أسنان ولا يعض؟', opts: ['المشط', 'الأسد', 'المنشار', 'القط'], ans: 0 },
@@ -1775,19 +1802,16 @@
     triggerClockRing(true);
     const renderModalChallenge = () => {
       if (chId === 'STROOP') {
-        const wordIdx = randInt(0, STROOP_COLORS.length - 1);
-        let inkIdx = randInt(0, STROOP_COLORS.length - 1);
-        if (inkIdx === wordIdx) inkIdx = (inkIdx + 1) % STROOP_COLORS.length;
-        modalBox.innerHTML = `
-          <div class="text-xs muted font-bold mb-2">${isAr ? 'اختر لون الحبر وليس الكلمة المكتوبة' : 'Pick the ink color, not the word'}</div>
-          <div class="text-5xl font-black my-2" style="color:${STROOP_COLORS[inkIdx].hex};">${isAr ? STROOP_COLORS[wordIdx].ar : STROOP_COLORS[wordIdx].en}</div>
-          <div class="flex flex-wrap justify-center gap-2 mt-2">
-            ${STROOP_COLORS.map((c, i) => `<button data-mink="${i}" class="m-stroop-btn px-3.5 py-2 rounded-xl glass text-xs font-bold">${isAr ? c.ar : c.en}</button>`).join('')}
-          </div>`;
-        modalBox.querySelectorAll('.m-stroop-btn').forEach(btn => btn.addEventListener('click', () => {
-          if (Number(btn.dataset.mink) === inkIdx) completeModalAlarm();
-          else { modalWrong(isAr ? 'خطأ! تم تدوير سؤال جديد.' : 'Wrong ink color — new prompt!'); modalChallengeTimer = setTimeout(renderModalChallenge, 600); }
+        const round = makeStroopRound();
+        modalBox.innerHTML = stroopCardHtml(round, false);
+        modalBox.querySelectorAll('.stroop-btn').forEach(btn => btn.addEventListener('click', () => {
+          if (Number(btn.dataset.stroop) === round.expected) completeModalAlarm();
+          else { modalWrong(isAr ? 'خطأ! تغيّرت البطاقة والمطلوب.' : 'Wrong! New card and prompt.'); modalChallengeTimer = setTimeout(renderModalChallenge, 600); }
         }));
+      } else if (chId === 'NO_CHALLENGE') {
+        modalBox.innerHTML = `<div class="text-xs muted font-bold mb-3">${isAr ? 'منبه عادي بلا تحدٍّ' : 'Regular alarm with no challenge'}</div>
+          <button id="m-stop-btn" class="btn-primary w-full py-3 rounded-xl font-bold">${isAr ? 'إيقاف المنبه' : 'Stop alarm'}</button>`;
+        document.getElementById('m-stop-btn').addEventListener('click', completeModalAlarm);
       } else if (chId === 'HOLD' || chId === 'WALKING' || chId === 'SHAKE_COUNT') {
         const ms = 2200;
         modalBox.innerHTML = `
@@ -2033,19 +2057,16 @@
       document.getElementById('math-check').addEventListener('click', check);
       document.getElementById('math-input').addEventListener('keydown', e => { if (e.key === 'Enter') check(); });
     } else if (currentSim === 'STROOP') {
-      const wordIdx = randInt(0, STROOP_COLORS.length - 1);
-      let inkIdx = randInt(0, STROOP_COLORS.length - 1);
-      if (inkIdx === wordIdx) inkIdx = (inkIdx + 1) % STROOP_COLORS.length;
-      simStage.innerHTML = `
-        <div class="text-xs muted font-bold">اختر <strong class="text-white">لون الحبر</strong> لا الكلمة المكتوبة!</div>
-        <div class="text-6xl font-black my-2" style="color:${STROOP_COLORS[inkIdx].hex}; text-shadow:0 0 24px ${STROOP_COLORS[inkIdx].hex}66;">${STROOP_COLORS[wordIdx].ar}</div>
-        <div class="flex flex-wrap justify-center gap-2 max-w-md mt-2">
-          ${STROOP_COLORS.map((c, i) => `<button data-ink="${i}" class="stroop-btn px-4 py-2 rounded-xl glass text-xs font-bold hover:scale-105 transition">${c.ar}</button>`).join('')}
-        </div>`;
+      const round = makeStroopRound();
+      simStage.innerHTML = stroopCardHtml(round, true);
       simStage.querySelectorAll('.stroop-btn').forEach(btn => btn.addEventListener('click', () => {
-        if (parseInt(btn.dataset.ink, 10) === inkIdx) onSimSuccess('رائع! تركيزك عالٍ جدًا');
-        else { setSimFeedback('خطأ! ركّز على لون الحبر وليس الكلمة.', 'err'); setTimeout(renderSim, 650); }
+        if (parseInt(btn.dataset.stroop, 10) === round.expected) onSimSuccess('رائع! تركيزك عالٍ جدًا');
+        else { setSimFeedback('خطأ! تغيّرت البطاقة والمطلوب.', 'err'); setTimeout(renderSim, 650); }
       }));
+    } else if (currentSim === 'NO_CHALLENGE') {
+      simStage.innerHTML = `<div class="text-xs muted font-bold mb-3">منبه عادي بلا تحدٍّ — يكفي زر إيقاف المنبه</div>
+        <button id="sim-stop-btn" class="btn-primary px-8 py-3 rounded-xl font-bold">إيقاف المنبه</button>`;
+      document.getElementById('sim-stop-btn').addEventListener('click', () => onSimSuccess('تم إيقاف المنبه العادي'));
     } else if (currentSim === 'HOLD') {
       const ms = currentDiff === 'EASY' ? 2000 : currentDiff === 'NORMAL' ? 3000 : 4500;
       simStage.innerHTML = `
@@ -2366,7 +2387,7 @@
       });
       if (!res.ok) throw new Error('No latest release');
       const data = await res.json();
-      const tag = data.tag_name || data.name || '1.0.2';
+      const tag = data.tag_name || data.name || '1.0.3';
       verEl.textContent = `الإصدار: ${tag}`;
       if (data.published_at) {
         dateEl.textContent = 'تاريخ الإصدار: ' + new Date(data.published_at).toLocaleDateString('ar-YE');
@@ -2470,7 +2491,7 @@
     hero_badge: 'The Smart Alarm Built to End Oversleeping',
     hero_t1: 'No more endless snoozing..',
     hero_t2: 'Wake up smarter with MAlarm',
-    hero_desc: 'An alarm that does more than ring—it wakes your mind and body with 14 fun challenges, gentle gradual sound, a sleep cycle planner, and points & achievements that turn mornings into a habit you love.',
+    hero_desc: 'An alarm that does more than ring—14 fun challenges or a plain alarm with no challenge, full alarm preview, a live "rings in" countdown on every card, portrait & landscape support on phones and tablets, plus a sleep planner and points & achievements.',
     cta_download: 'Download APK',
     cta_build: 'Set a Demo Alarm',
     cta_try: 'Challenges',
@@ -2491,7 +2512,7 @@
     f1_t: 'Flexible & Quick Alarms',
     f1_d: 'Pick custom repeat days, duplicate any alarm in one tap, skip just the next ring on a day off, or create a quick nap alarm with a long press on (+).',
     f2_t: '7 Everyday Categories',
-    f2_d: 'Organize alarms across General, Work, Study, Sport, Prayer, Health, and Sleep—each with a custom ringtone and instant sound preview.',
+    f2_d: 'Organize alarms across General, Work, Study, Sport, Prayer, Health, and Sleep—each with a custom ringtone and a full "Preview alarm" that plays sound, vibration and gradual wake without scheduling anything. Each card shows when it will ring and saving shows a countdown toast.',
     f3_t: 'Cannot Silence Without Waking Up',
     f3_d: 'Appears right over your lock screen even in Do Not Disturb. Pressing Back will not stop it—only solving the challenge or taking a short snooze.',
     f4_t: 'Reliable Every Single Day',

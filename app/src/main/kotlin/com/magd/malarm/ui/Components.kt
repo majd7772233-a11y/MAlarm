@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AlarmOff
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Autorenew
 import androidx.compose.material.icons.filled.Bedtime
@@ -569,6 +570,7 @@ fun EmptyState(
 }
 
 fun challengeIcon(type: ChallengeType): ImageVector = when (type) {
+    ChallengeType.NO_CHALLENGE -> Icons.Filled.AlarmOff
     ChallengeType.HOLD -> Icons.Filled.Timer
     ChallengeType.MATH -> Icons.Filled.Calculate
     ChallengeType.TEXT_INPUT -> Icons.Filled.Edit
