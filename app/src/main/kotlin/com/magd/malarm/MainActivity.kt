@@ -161,8 +161,15 @@ private fun MainContent(app: MAlarmApp, state: AppState) {
                     System.currentTimeMillis() + remainingMs,
                     remainingMs
                 )
-            } else {
+            } else if (remainingMs > 0L) {
+                // User paused/reset with time left: cancel and forget the schedule.
                 com.magd.malarm.alarm.SystemTimer.cancel(context)
+            } else {
+                // Terminal completion detected in-app (tick()/dismiss): cancel the armed alarm
+                // AND consume the pending system finish so the AlarmManager broadcast cannot
+                // post a duplicate notification/vibration for the same completion (review c).
+                com.magd.malarm.alarm.SystemTimer.cancel(context)
+                com.magd.malarm.alarm.SystemTimer.consumeSystemFinished(context)
             }
         }
     }

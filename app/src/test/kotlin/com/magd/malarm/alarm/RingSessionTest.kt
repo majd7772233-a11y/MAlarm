@@ -149,6 +149,34 @@ class RingSessionTest {
         assertTrue(RingSessionPolicy.isSameSession(persisted, decoded!!))
     }
 
+    @Test
+    fun promoteKeepsNewRequestAndItRingsAfterOlderSessions() {
+        // Service memory lost with one persisted queued session; a NEW alarm arrives now.
+        val older = RingSession(8, false, 1500L, "uid-8")
+        val fresh = RingSession(9, false, 3000L, "uid-9")
+
+        // Review (a): the PROMOTE flow must append the fresh request to the queue FIRST...
+        assertEquals(
+            RingSessionDisposition.PROMOTE,
+            RingSessionPolicy.disposition(null, listOf(older), fresh)
+        )
+        val withFresh = RingSessionQueue.enqueue(null, listOf(older), fresh)
+        assertEquals(listOf(older, fresh), withFresh)
+
+        // ...then drain FIFO: the older session rings first...
+        val (first, rest1) = RingSessionQueue.next(withFresh)
+        assertEquals(older, first)
+        // ...and after it is solved/snoozed the fresh request is still there and rings next.
+        val (second, rest2) = RingSessionQueue.next(rest1)
+        assertEquals(fresh, second)
+        assertEquals(emptyList<RingSession>(), rest2)
+
+        // The service gates on canRing BEFORE appending during PROMOTE: a disabled fresh
+        // request never enters the queue (it could never ring later), while a valid one does.
+        assertFalse(RingSessionPolicy.canRing(fresh, alarm(9, "uid-9", enabled = false)))
+        assertTrue(RingSessionPolicy.canRing(fresh, alarm(9, "uid-9")))
+    }
+
     // ---------- Queue persistence ----------
 
     @Test

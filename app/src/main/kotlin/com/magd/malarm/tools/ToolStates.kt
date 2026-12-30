@@ -73,8 +73,11 @@ class TimerState(
     private var endAtMs by mutableLongStateOf(0L)
 
     /**
-     * Optional system-timer hook (Phase 3): invoked whenever running state changes so the
-     * caller can arm/cancel the AlarmManager-backed timer. Kept Android-free for testability.
+     * Optional system-timer hook (Phase 3): invoked whenever running state changes — start,
+     * pause/reset and **in-app tick completion** — so the caller can arm/cancel/consume the
+     * AlarmManager-backed timer. The (false, 0) call from [tick] consumes the system finish
+     * event, preventing a duplicate system notification for a finish the app already showed.
+     * Kept Android-free for testability.
      */
     var systemTimerHook: ((running: Boolean, remainingMs: Long) -> Unit)? = null
 
@@ -125,7 +128,8 @@ class TimerState(
         running = false
         finished = false
         remainingWhenPausedMs = durationMs
-        systemTimerHook?.invoke(false, remainingWhenPausedMs)
+        // A reset with the full duration remaining is a plain cancel, not a terminal consume.
+        systemTimerHook?.invoke(false, if (durationMs > 0L) durationMs else 0L)
     }
 
     fun tick() {
@@ -133,6 +137,10 @@ class TimerState(
             running = false
             finished = true
             remainingWhenPausedMs = 0L
+            // In-app completion is terminal too (review c): tell the system layer so its armed
+            // alarm is cancelled and its one-shot finish event is consumed before the broadcast
+            // can post a duplicate notification/vibration for the same completion.
+            systemTimerHook?.invoke(false, 0L)
         }
     }
 
@@ -141,7 +149,9 @@ class TimerState(
         finished = false
         running = false
         remainingWhenPausedMs = durationMs
-        systemTimerHook?.invoke(false, remainingWhenPausedMs)
+        // The finish was already terminal-consumed by tick()/markFinishedFromSystem; dismissing
+        // the dialog just resets the dial, so this is a plain (non-terminal) cancel signal.
+        systemTimerHook?.invoke(false, if (durationMs > 0L) durationMs else 0L)
     }
 
     /**
@@ -162,7 +172,7 @@ class TimerState(
         finished = false
     }
 
-    /** Marks the timer finished because the system alarm fired (Phase 3). */
+    /** Marks the timer finished because the system alarm fired (Phase 3). Terminal-consumed by the caller. */
     fun markFinishedFromSystem() {
         running = false
         finished = true

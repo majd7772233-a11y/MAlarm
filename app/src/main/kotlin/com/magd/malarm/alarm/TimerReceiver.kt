@@ -183,13 +183,18 @@ object SystemTimer {
 
     /**
      * True exactly once when the system timer fired while the app was away; consuming it also
-     * clears any remaining scheduling data and cancels the armed alarm.
+     * clears any remaining scheduling data and cancels the armed alarm. Called by the UI both for
+     * a finish detected on return and for an in-app tick completion, so the AlarmManager
+     * broadcast for the same completion is already consumed and stays silent (review c).
      */
     fun consumeSystemFinished(context: Context): Boolean {
         val snapshot = restoreSnapshot(context)
         if (!snapshot.finishPending) return false
+        // Invalidate in-flight broadcasts of the finished generation so a delivery already in
+        // flight cannot notify after the UI consumed the event (review c).
+        writeGeneration(context, currentGeneration(context) + 1)
         cancelArmedAlarm(context)
-        writeSnapshot(context, TimerLifecyclePolicy.afterConsume(snapshot))
+        writeSnapshot(context, TimerLifecyclePolicy.afterConsume(snapshot), commit = true)
         return true
     }
 }

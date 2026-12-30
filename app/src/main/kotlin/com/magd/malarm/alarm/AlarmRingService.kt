@@ -67,6 +67,10 @@ class AlarmRingService : Service() {
                 return START_STICKY
             }
             ACTION_START -> {
+                // The service process may have been killed while an alarm was ringing: restore
+                // the persisted active session BEFORE handling this request so the new alarm is
+                // queued behind it instead of replacing it (review b).
+                restorePersistedActiveSession()
                 val alarmId = intent.getIntExtra(AlarmScheduler.EXTRA_ALARM_ID, -1)
                 val alarmUid = intent.getStringExtra(AlarmScheduler.EXTRA_ALARM_UID).orEmpty()
                 val isSnooze = intent.getBooleanExtra(AlarmScheduler.EXTRA_IS_SNOOZE, false)
@@ -87,11 +91,7 @@ class AlarmRingService : Service() {
             else -> {
                 // START_STICKY restart after the process was killed: restore the persisted session,
                 // then promote any persisted queued sessions if the active one no longer exists.
-                val restored = RingSessionCodec.decode(sessionPrefs.getString(KEY_SESSION, null))
-                if (restored != null) {
-                    Log.i(TAG, "restoring ring session alarmId=${restored.alarmId}")
-                    startRingingSession(restored, launchUi = true)
-                }
+                restorePersistedActiveSession()
                 if (currentSession == null && !promoteQueuedSessions()) {
                     stopForegroundAndClear()
                     stopSelf()
@@ -99,6 +99,22 @@ class AlarmRingService : Service() {
                 }
                 return START_STICKY
             }
+        }
+    }
+
+    /**
+     * Re-adopts the persisted active session (if the process died while ringing) before any new
+     * request is processed. A restore of a session that can no longer ring clears the persisted
+     * slot so a stale row never blocks later promotions.
+     */
+    private fun restorePersistedActiveSession() {
+        if (currentSession != null) return
+        val restored = RingSessionCodec.decode(sessionPrefs.getString(KEY_SESSION, null)) ?: return
+        Log.i(TAG, "restoring persisted ring session alarmId=${restored.alarmId}")
+        if (!startRingingSession(restored, launchUi = true)) {
+            // The alarm was deleted/disabled/uid-mismatched while we were dead; the failed start
+            // path already persisted its own failure bookkeeping — drop the stale row.
+            clearPersistedSession()
         }
     }
 
@@ -115,8 +131,15 @@ class AlarmRingService : Service() {
                 ensureForegroundNotification()
             }
             RingSessionDisposition.PROMOTE -> {
-                // Service memory was lost while queued sessions remained on disk: always serve
-                // the oldest queued session first, whether the new request is a duplicate or not.
+                // Service memory was lost while queued sessions remained on disk: append the
+                // new request behind the older persisted sessions FIRST, then promote the
+                // oldest, so draining the queue can never drop the fresh request (review a).
+                if (RingSessionPolicy.canRing(session, app.repository.getAlarm(session.alarmId))) {
+                    pendingSessions = RingSessionQueue
+                        .enqueue(null, pendingSessions, session)
+                        .toMutableList()
+                    persistQueue()
+                }
                 promoteQueuedSessions()
                 ensureForegroundNotification()
             }

@@ -187,4 +187,38 @@ class ToolMathTest {
         timer.tick()
         assertTrue(timer.finished)
     }
+
+    @Test
+    fun inAppTickCompletionNotifiesSystemHookToConsumeFinish() {
+        // Review (c): when the app is open and tick() detects completion, the system layer must
+        // be told (running=false, remaining=0) so it cancels the armed alarm and consumes the
+        // finish event before the AlarmManager broadcast posts a duplicate alert.
+        var clock = 0L
+        val calls = mutableListOf<Pair<Boolean, Long>>()
+        val timer = TimerState { clock }
+        timer.systemTimerHook = { running, remaining -> calls += running to remaining }
+
+        timer.setDuration(3_000L)
+        timer.start()
+        // start() arms the system timer.
+        assertEquals(listOf(true to 3_000L), calls)
+
+        clock = 2_999L
+        timer.tick()
+        assertTrue(calls.none { !it.first }) // still running, no cancel yet
+
+        clock = 3_000L
+        timer.tick()
+        assertTrue(timer.finished)
+        // The terminal tick fires the (false, 0) hook: cancel + consume in one shot.
+        assertEquals(false to 0L, calls.last())
+        assertTrue(calls.last().let { !it.first && it.second == 0L })
+        // Exactly one terminal hook call for one completion.
+        assertEquals(1, calls.count { !it.first && it.second == 0L })
+
+        // dismissFinished() also ends in a non-terminal cancel (remaining reset to duration),
+        // which must NOT be confused with the terminal consume call.
+        timer.dismissFinished()
+        assertEquals(false to 3_000L, calls.last())
+    }
 }
