@@ -97,10 +97,22 @@ fun AlarmsScreen(
     val settings = state.settings
     val summary = remember(state.progress) { ProgressCalculator.evaluate(state.progress) }
     val level = ProgressCalculator.levelFor(state.progress.points)
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val snoozeScheduler = remember(context) {
+        AlarmScheduler(context, com.magd.malarm.data.AlarmRepository(context.applicationContext))
+    }
     val nextPair = remember(state.alarms, now) {
+        // Review 1.0.3 finding 6: the real next ring may be a pending snooze, not the
+        // next regular occurrence (e.g. snoozed 5 min vs a tomorrow repeating alarm).
         state.alarms
-            .filter { it.enabled && !it.skipNext }
-            .mapNotNull { alarm -> AlarmScheduler.computeNextTrigger(alarm, now)?.let { alarm to it } }
+            .flatMap { alarm ->
+                val candidates = mutableListOf<Pair<Alarm, Long>>()
+                if (alarm.enabled && !alarm.skipNext) {
+                    AlarmScheduler.computeNextTrigger(alarm, now)?.let { candidates += alarm to it }
+                }
+                snoozeScheduler.snoozeTrigger(alarm)?.let { candidates += alarm to it }
+                candidates
+            }
             .minByOrNull { it.second }
     }
     val scrollState = rememberScrollState()

@@ -143,6 +143,9 @@ object RingStartFailurePolicy {
         RingStartFailurePlan(
             notifyUser = true,
             rescheduleRepeat = isRepeating,
-            disableOneTime = !isRepeating && !isSnooze
+            // Review 1.0.3 finding 5: a refused snooze start on a one-time alarm consumed BOTH
+            // the original occurrence and the snooze intent, so the alarm must be disabled —
+            // never leave it enabled with no future trigger behind it.
+            disableOneTime = !isRepeating
         )
 }

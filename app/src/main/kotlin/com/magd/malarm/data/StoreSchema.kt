@@ -76,7 +76,8 @@ object StoreSchema {
             usedIds += id
             // Legacy rows have no uid: give each one a fresh, never-reused identity so ring
             // sessions can bind to an identity independent of the recyclable numeric id.
-            val uid = a.uid.takeIf { it.isNotBlank() && it !in usedUids }
+            val rawUid: String? = a.uid
+            val uid = rawUid?.takeIf { it.isNotBlank() && it !in usedUids }
                 ?: java.util.UUID.randomUUID().toString().also { usedUids += it }
             usedUids += uid
             Alarm(
@@ -103,12 +104,20 @@ object StoreSchema {
         }
     }
 
-    fun normaliseSettings(raw: AppSettings): AppSettings = raw.copy(
-        defaultChallenge = raw.defaultChallenge ?: ChallengeType.MATH,
-        defaultDifficulty = raw.defaultDifficulty ?: ChallengeDifficulty.NORMAL,
-        defaultSnoozeMinutes = if (raw.defaultSnoozeMinutes in 1..60) raw.defaultSnoozeMinutes else 5,
-        fontSizeSp = if (raw.fontSizeSp in 8..24) raw.fontSizeSp else 12
-    )
+    fun normaliseSettings(raw: AppSettings): AppSettings {
+        // Review 1.0.3 finding 10: Gson can leave non-nullable enum fields null for hand-edited
+        // or corrupt documents; read them through nullable locals so the UI `when` never sees null.
+        val safeLanguage: AppLanguage? = raw.language
+        val safeTheme: ThemeMode? = raw.themeMode
+        return raw.copy(
+            language = safeLanguage ?: AppLanguage.AR,
+            themeMode = safeTheme ?: ThemeMode.DARK,
+            defaultChallenge = raw.defaultChallenge ?: ChallengeType.MATH,
+            defaultDifficulty = raw.defaultDifficulty ?: ChallengeDifficulty.NORMAL,
+            defaultSnoozeMinutes = if (raw.defaultSnoozeMinutes in 1..60) raw.defaultSnoozeMinutes else 5,
+            fontSizeSp = if (raw.fontSizeSp in 8..24) raw.fontSizeSp else 12
+        )
+    }
 
     fun normaliseProgress(raw: ProgressData): ProgressData = ProgressData(
         stats = raw.stats ?: emptyMap(),
@@ -176,9 +185,17 @@ object BackupCodec {
         )
         // An export written by 1.0.x has schemaVersion 1 (or a 2-stamp with no uid field);
         // normalise after migration so every imported alarm owns a stable, unique uid.
+        // Settings/history are normalised too so corrupt entries can never crash the UI or
+        // poison stored state (finding 10); invalid history rows are dropped, not fatal.
+        val safeHistory = (envelope.history ?: emptyList())
+            .filter { it.at > 0L && it.alarmId > 0 }
+            .sortedByDescending { it.at }.take(AlarmHistory.MAX_EVENTS)
         return ImportResult.Success(
-            state = migrated.copy(alarms = StoreSchema.normaliseAlarms(migrated.alarms)),
-            history = (envelope.history ?: emptyList()).sortedByDescending { it.at }.take(AlarmHistory.MAX_EVENTS)
+            state = migrated.copy(
+                alarms = StoreSchema.normaliseAlarms(migrated.alarms),
+                settings = StoreSchema.normaliseSettings(migrated.settings)
+            ),
+            history = safeHistory
         )
     }
 }

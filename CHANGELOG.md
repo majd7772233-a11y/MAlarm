@@ -4,6 +4,28 @@ All notable changes to MAlarm are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.4] - 2026-12-31
+
+### Fixed
+- Timer alerts now have a single owner: while the app is visible the in-app dialog alerts and
+  the system receiver stays silent; while backgrounded the system notification/vibration alerts
+  and the in-app tick no longer cancels it. The in-app countdown now uses the same wall clock as
+  `RTC_WAKEUP`, so clock shifts and reboot restore behave consistently.
+- Alarm identity now reaches the ringing screen: `RingActivity` matches both the numeric id and
+  the stable `Alarm.uid`, stop commands are bound to their ringing session, and a missing alarm
+  offers a safe exit instead of trapping the user. Broadcasts without a verifiable uid are rejected.
+- Disabling a repeating alarm while it rings is respected after dismissal/snooze (no automatic
+  re-enable), and a refused snooze-service start for a one-time alarm disables it with a missed-ring
+  notice instead of leaving it enabled with nothing scheduled.
+- Widget and home "next alarm" now include pending snooze times, with widget refresh on snooze,
+  skip-next and dismissal; snoozes are re-armed after reboot.
+- Editor draft, challenge progress and solve timing survive rotation via `configChanges`.
+- Stroop generation picks the most legible ink/background pair by WCAG contrast (≥2.5 in tests).
+- Backup import is capped at 2 MB and corrupt settings/history documents are normalised or
+  dropped cleanly instead of risking UI crashes.
+- `SCHEDULE_EXACT_ALARM` is limited to API ≤ 32 (`USE_EXACT_ALARM` is the core permission) and
+  `ACCESS_NOTIFICATION_POLICY` is declared; DND bypass still depends on system policy access.
+
 ## [1.0.3] - 2026-12-30
 
 ### Added
@@ -84,6 +106,7 @@ First public release.
 - Official site in `site/`, deployed to GitHub Pages by GitHub Actions
 - Unit test suite (107 tests)
 
+[1.0.4]: https://github.com/majd7772233-a11y/MAlarm/releases/tag/v1.0.4
 [1.0.3]: https://github.com/majd7772233-a11y/MAlarm/releases/tag/v1.0.3
 [1.0.2]: https://github.com/majd7772233-a11y/MAlarm/releases/tag/v1.0.2
 [1.0.1]: https://github.com/majd7772233-a11y/MAlarm/releases/tag/v1.0.1

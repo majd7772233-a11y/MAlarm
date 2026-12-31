@@ -46,26 +46,33 @@ class AlarmScheduler(
 
     fun cancelSnooze(alarmId: Int) {
         alarmManager.cancel(alarmPendingIntent(alarmId, snooze = true))
+        clearSnoozeTrigger(alarmId)
+        com.magd.malarm.widget.NextAlarmWidget.updateAll(context)
     }
 
     fun scheduleSnooze(alarm: Alarm, minutes: Int, now: Long = System.currentTimeMillis()) {
-        cancelSnooze(alarm.id)
+        cancelSnoozeSilently(alarm.id)
         val triggerAt = now + minutes.coerceIn(1, 120) * 60_000L
         scheduleAt(triggerAt, alarmPendingIntent(alarm.id, snooze = true, alarmUid = alarm.uid))
+        persistSnoozeTrigger(alarm.id, alarm.uid, triggerAt)
+        com.magd.malarm.widget.NextAlarmWidget.updateAll(context)
     }
 
     /** Call after the user solves the challenge. Schedules next repeat or disables one-time alarms. */
     fun onAlarmDismissed(alarm: Alarm, isSnoozeSession: Boolean) {
-        cancelSnooze(alarm.id)
+        clearSnoozeTrigger(alarm.id)
         val latest = repo.getAlarm(alarm.id) ?: alarm
-        if (latest.isRepeating) {
-            val next = latest.copy(enabled = true, skipNext = false)
-            repo.updateAlarm(next)
+        // Review 1.0.3 finding 4: never re-enable an alarm the user disabled while it was ringing.
+        val nextEnabled = AlarmDismissPolicy.enabledAfterDismiss(
+            latestEnabled = latest.enabled, isRepeating = latest.isRepeating
+        )
+        val next = latest.copy(enabled = nextEnabled, skipNext = false)
+        repo.updateAlarm(next)
+        if (nextEnabled && next.isRepeating) {
             schedule(next)
         } else {
-            val off = latest.copy(enabled = false, skipNext = false)
-            repo.updateAlarm(off)
-            cancelRegular(off.id)
+            cancelRegular(next.id)
+            com.magd.malarm.widget.NextAlarmWidget.updateAll(context)
         }
     }
 
@@ -73,14 +80,55 @@ class AlarmScheduler(
     fun onSnooze(alarm: Alarm, minutes: Int) {
         val latest = repo.getAlarm(alarm.id) ?: alarm
         scheduleSnooze(latest, minutes)
-        if (latest.isRepeating) schedule(latest.copy(enabled = true))
+        // Only an alarm the user kept enabled gets its next regular occurrence armed.
+        if (latest.isRepeating && latest.enabled) schedule(latest.copy(skipNext = false))
     }
 
     fun rescheduleAll() {
         repo.state.value.alarms.forEach { alarm ->
-            if (alarm.enabled) schedule(alarm) else cancel(alarm.id)
+            if (alarm.enabled) {
+                schedule(alarm)
+                // Review 1.0.3 finding 6: re-arm a still-future snooze across reboot/update.
+                val snooze = snoozeTrigger(alarm)
+                if (snooze != null && snooze > System.currentTimeMillis()) {
+                    scheduleAt(snooze, alarmPendingIntent(alarm.id, snooze = true, alarmUid = alarm.uid))
+                }
+            } else {
+                cancel(alarm.id)
+            }
         }
     }
+
+    // --- Snooze trigger persistence (widget/home "next alarm" must include snoozes) ---
+
+    private fun snoozePrefs() = context.getSharedPreferences("malarm_snooze", android.content.Context.MODE_PRIVATE)
+
+    private fun cancelSnoozeSilently(alarmId: Int) {
+        alarmManager.cancel(alarmPendingIntent(alarmId, snooze = true))
+    }
+
+    private fun persistSnoozeTrigger(alarmId: Int, alarmUid: String, triggerAt: Long) {
+        snoozePrefs().edit()
+            .putLong(snoozeKey(alarmId), triggerAt)
+            .putString(snoozeUidKey(alarmId), alarmUid)
+            .apply()
+    }
+
+    private fun clearSnoozeTrigger(alarmId: Int) {
+        snoozePrefs().edit().remove(snoozeKey(alarmId)).remove(snoozeUidKey(alarmId)).apply()
+    }
+
+    /** Persisted snooze time for [alarm], or null when none/stale/uid-mismatched/expired. */
+    fun snoozeTrigger(alarm: Alarm): Long? {
+        val prefs = snoozePrefs()
+        val storedUid = prefs.getString(snoozeUidKey(alarm.id), null)
+        if (storedUid.isNullOrBlank() || storedUid != alarm.uid) return null
+        val triggerAt = prefs.getLong(snoozeKey(alarm.id), 0L)
+        return triggerAt.takeIf { it > System.currentTimeMillis() }
+    }
+
+    private fun snoozeKey(alarmId: Int) = "snooze_at_$alarmId"
+    private fun snoozeUidKey(alarmId: Int) = "snooze_uid_$alarmId"
 
     private fun scheduleAt(triggerAt: Long, operation: PendingIntent) {
         try {
@@ -149,4 +197,10 @@ class AlarmScheduler(
             return null
         }
     }
+}
+
+/** Pure rule for [AlarmScheduler.onAlarmDismissed]: the user's last choice always wins. */
+object AlarmDismissPolicy {
+    fun enabledAfterDismiss(latestEnabled: Boolean, isRepeating: Boolean): Boolean =
+        if (isRepeating) latestEnabled else false
 }

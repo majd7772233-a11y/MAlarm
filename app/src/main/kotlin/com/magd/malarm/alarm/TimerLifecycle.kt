@@ -24,6 +24,18 @@ sealed interface TimerFireDecision {
 }
 
 /**
+ * Single-owner alert rule (review 1.0.3, finding 1) for one timer completion:
+ * - While the app is foregrounded, the in-app dialog owns the alert and the system receiver stays
+ *   silent so there is no dialog + notification/vibration duplication.
+ * - While the app is backgrounded, the system notification owns the alert and the in-app tick
+ *   must NOT cancel/consume it, so the user is never left without a notice.
+ */
+object TimerAlertPolicy {
+    fun systemShouldAlert(appInForeground: Boolean): Boolean = !appInForeground
+    fun uiOwnsAlert(appInForeground: Boolean): Boolean = appInForeground
+}
+
+/**
  * Terminal lifecycle rules for the system timer:
  * - Finishing cancels the schedule, clears end/duration and raises [SystemTimerSnapshot.finishPending]
  *   exactly once.

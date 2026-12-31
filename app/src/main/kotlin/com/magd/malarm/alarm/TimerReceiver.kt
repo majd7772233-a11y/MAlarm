@@ -206,6 +206,11 @@ class TimerReceiver : BroadcastReceiver() {
         // Terminal transition first (synchronously persisted): clears the schedule and raises
         // the one-shot finish flag. Stale/duplicate deliveries return false and stay silent.
         if (!SystemTimer.markFired(context, generation)) return
+        // Review 1.0.3 finding 1: while the app is visible its dialog is the single alert for
+        // this completion; the terminal transition above still cleared the schedule and raised
+        // the one-shot finish flag for the UI tick to consume.
+        val appInForeground = (context.applicationContext as? com.magd.malarm.MAlarmApp)?.appInForeground == true
+        if (!TimerAlertPolicy.systemShouldAlert(appInForeground)) return
 
         val arabic = AlarmRepository(context.applicationContext)
             .state.value.settings.language == AppLanguage.AR

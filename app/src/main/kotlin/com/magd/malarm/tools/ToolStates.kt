@@ -61,7 +61,10 @@ class StopwatchState(
  * the alert still fires while another tab is open.
  */
 class TimerState(
-    private val now: () -> Long = { System.nanoTime() / 1_000_000L }
+    // Wall clock on purpose (review 1.0.3 finding 2): AlarmManager uses RTC_WAKEUP and the
+    // persisted endAtWallMs must survive reboot/time changes, so the in-app countdown and the
+    // system alarm must measure against the same clock.
+    private val now: () -> Long = { System.currentTimeMillis() }
 ) {
     var durationMs by mutableLongStateOf(DEFAULT_DURATION_MS)
         private set

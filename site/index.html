@@ -920,7 +920,7 @@
             </div>
 
             <div class="flex flex-wrap items-center justify-center md:justify-start gap-4 text-[11px] muted pt-1">
-              <span id="gh-version-meta">الإصدار: 1.0.3</span>
+              <span id="gh-version-meta">الإصدار: 1.0.4</span>
               <span id="gh-size-meta"></span>
               <span id="gh-date-meta"></span>
             </div>
@@ -2387,7 +2387,7 @@
       });
       if (!res.ok) throw new Error('No latest release');
       const data = await res.json();
-      const tag = data.tag_name || data.name || '1.0.3';
+      const tag = data.tag_name || data.name || '1.0.4';
       verEl.textContent = `الإصدار: ${tag}`;
       if (data.published_at) {
         dateEl.textContent = 'تاريخ الإصدار: ' + new Date(data.published_at).toLocaleDateString('ar-YE');

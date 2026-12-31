@@ -37,9 +37,17 @@ class NextAlarmWidget : AppWidgetProvider() {
             val settings = repo.state.value.settings
             val arabic = settings.language == AppLanguage.AR
             val now = System.currentTimeMillis()
+            val scheduler = AlarmScheduler(context, repo)
             val next = repo.state.value.alarms
-                .filter { it.enabled && !it.skipNext }
-                .mapNotNull { alarm -> AlarmScheduler.computeNextTrigger(alarm, now)?.let { alarm to it } }
+                .flatMap { alarm ->
+                    val candidates = mutableListOf<Pair<com.magd.malarm.data.Alarm, Long>>()
+                    if (alarm.enabled && !alarm.skipNext) {
+                        AlarmScheduler.computeNextTrigger(alarm, now)?.let { candidates += alarm to it }
+                    }
+                    // Review 1.0.3 finding 6: a pending snooze is the real next ring.
+                    scheduler.snoozeTrigger(alarm)?.let { candidates += alarm to it }
+                    candidates
+                }
                 .minByOrNull { it.second }
 
             val views = RemoteViews(context.packageName, R.layout.widget_next_alarm)
@@ -56,9 +64,17 @@ class NextAlarmWidget : AppWidgetProvider() {
             } else {
                 val (alarm, triggerAt) = next
                 // Honour the app's own clock format instead of always showing 24h (finding A5).
+                // Show the actual trigger time so a snooze is displayed at its own clock time.
+                val triggerCal = java.util.Calendar.getInstance().apply { timeInMillis = triggerAt }
                 views.setTextViewText(
                     R.id.widget_time,
-                    com.magd.malarm.data.TimeUtils.formatClock(alarm, settings.use24Hour, arabic)
+                    com.magd.malarm.data.TimeUtils.formatClock(
+                        alarm.copy(
+                            hour = triggerCal.get(java.util.Calendar.HOUR_OF_DAY),
+                            minute = triggerCal.get(java.util.Calendar.MINUTE)
+                        ),
+                        settings.use24Hour, arabic
+                    )
                 )
                 val remaining = com.magd.malarm.data.TimeUtils.formatCountdown(triggerAt - now, arabic)
                 val label = alarm.label.ifBlank { if (arabic) "منبه" else "Alarm" }

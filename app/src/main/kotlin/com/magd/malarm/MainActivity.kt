@@ -166,10 +166,10 @@ private fun MainContent(app: MAlarmApp, state: AppState) {
             } else if (remainingMs > 0L) {
                 // User paused/reset with time left: cancel and forget the schedule.
                 com.magd.malarm.alarm.SystemTimer.cancel(context)
-            } else {
-                // Terminal completion detected in-app (tick()/dismiss): cancel the armed alarm
-                // AND consume the pending system finish so the AlarmManager broadcast cannot
-                // post a duplicate notification/vibration for the same completion (review c).
+            } else if (com.magd.malarm.alarm.TimerAlertPolicy.uiOwnsAlert(app.appInForeground)) {
+                // Foreground completion: the in-app dialog owns the alert; cancel the armed alarm
+                // and consume the pending system finish so no duplicate notification is posted.
+                // When backgrounded we DO NOT consume it: the system notification is the alert.
                 com.magd.malarm.alarm.SystemTimer.cancel(context)
                 com.magd.malarm.alarm.SystemTimer.consumeSystemFinished(context)
             }
@@ -211,10 +211,26 @@ private fun MainContent(app: MAlarmApp, state: AppState) {
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) permRefresh++
+            when (event) {
+                Lifecycle.Event.ON_START -> {
+                    app.appInForeground = true
+                    // A system finish that arrived while the app was in the background: the
+                    // dialog state is already terminal via tick(), so just clear the one-shot
+                    // flag to avoid replaying it on a later recreation.
+                    if (app.timer.finished) {
+                        com.magd.malarm.alarm.SystemTimer.consumeSystemFinished(context)
+                    }
+                }
+                Lifecycle.Event.ON_STOP -> app.appInForeground = false
+                Lifecycle.Event.ON_RESUME -> permRefresh++
+                else -> Unit
+            }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            app.appInForeground = false
+        }
     }
 
     val showPermissionBanner = remember(permRefresh, state.settings.language) {
@@ -335,6 +351,8 @@ private fun MainContent(app: MAlarmApp, state: AppState) {
     fun skipNext(id: Int) {
         val alarm = app.repository.getAlarm(id) ?: return
         app.repository.updateAlarm(alarm.copy(skipNext = true))
+        // The widget's "next alarm" changed (finding 6): refresh it immediately.
+        com.magd.malarm.widget.NextAlarmWidget.updateAll(context)
     }
 
     fun createQuickAlarm(minutesFromNow: Int) {

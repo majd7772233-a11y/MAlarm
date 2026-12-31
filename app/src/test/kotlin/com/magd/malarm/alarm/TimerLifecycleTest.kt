@@ -130,4 +130,37 @@ class TimerLifecycleTest {
             )
         )
     }
+
+    @Test
+    fun alertHasExactlyOneOwnerDependingOnForegroundState() {
+        assertTrue(TimerAlertPolicy.uiOwnsAlert(appInForeground = true))
+        assertFalse(TimerAlertPolicy.systemShouldAlert(appInForeground = true))
+        assertFalse(TimerAlertPolicy.uiOwnsAlert(appInForeground = false))
+        assertTrue(TimerAlertPolicy.systemShouldAlert(appInForeground = false))
+    }
+
+    @Test
+    fun clockShiftForwardOrBackwardKeepsSystemAndUiConsistent() {
+        val armed = SystemTimerSnapshot(endAtWallMs = 10_000L, durationMs = 60_000L, finishPending = false)
+        // Clock moved forward past the end: the broadcast is due once, then terminal.
+        assertEquals(
+            TimerFireDecision.Notify,
+            TimerLifecyclePolicy.fireDecision(armed, 2L, 2L, nowWallMs = 90_000L)
+        )
+        val (after, notify) = TimerLifecyclePolicy.onFire(armed)
+        assertTrue(notify)
+        assertTrue(after.finishPending)
+        assertEquals(BootTimerDecision.NoAction, TimerLifecyclePolicy.bootDecision(after, nowWallMs = 91_000L))
+
+        // Clock moved backward so the end time is still in the future: no early notification,
+        // and boot/time-change handling keeps the original end time.
+        assertEquals(
+            TimerFireDecision.Ignore,
+            TimerLifecyclePolicy.fireDecision(armed, 2L, 2L, nowWallMs = 5_000L)
+        )
+        assertEquals(
+            BootTimerDecision.Arm(10_000L),
+            TimerLifecyclePolicy.bootDecision(armed, nowWallMs = 5_000L)
+        )
+    }
 }

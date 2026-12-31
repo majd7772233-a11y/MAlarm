@@ -58,6 +58,19 @@ class AlarmRingService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> {
+                // Review 1.0.3 finding 3: a stop is bound to the session that requested it. A
+                // stale stop (different alarm/uid) must never silence a different ringing session.
+                val stopId = intent?.getIntExtra(AlarmScheduler.EXTRA_ALARM_ID, -1) ?: -1
+                val stopUid = intent?.getStringExtra(AlarmScheduler.EXTRA_ALARM_UID)
+                val cur = currentSession
+                if (stopId > 0 && cur != null && stopId != cur.alarmId) {
+                    Log.i(TAG, "ignoring stale stop for alarmId=$stopId, ringing=${cur.alarmId}")
+                    return START_STICKY
+                }
+                if (stopUid != null && cur != null && cur.alarmUid.isNotBlank() && stopUid != cur.alarmUid) {
+                    Log.i(TAG, "ignoring stale stop with mismatched uid")
+                    return START_STICKY
+                }
                 stopCurrentForPromotion()
                 if (!promoteQueuedSessions()) {
                     stopForegroundAndClear()
@@ -225,7 +238,7 @@ class AlarmRingService : Service() {
         // newer Android the updated full-screen notification remains the sanctioned fallback.
         if (launchUi || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
             runCatching {
-                startActivity(RingActivity.intentFor(this, alarm.id, session.isSnooze, session.firedAt))
+                startActivity(RingActivity.intentFor(this, alarm.id, alarm.uid, session.isSnooze, session.firedAt))
             }
         }
         return true
@@ -331,7 +344,9 @@ class AlarmRingService : Service() {
         val arabic = settings.language == AppLanguage.AR
         val title = if (arabic) "المنبه يرن الآن" else "Alarm ringing"
         val label = alarm.label.ifBlank { if (arabic) "منبه" else "Alarm" }
-        val text = if (arabic) "$label • أكمل التحدي لإيقافه" else "$label • Complete the challenge to stop it"
+        val text = if (alarm.challengeType == com.magd.malarm.data.ChallengeType.NO_CHALLENGE) {
+            if (arabic) "$label • اضغط لإيقاف المنبه" else "$label • Tap to stop the alarm"
+        } else if (arabic) "$label • أكمل التحدي لإيقافه" else "$label • Complete the challenge to stop it"
 
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -349,7 +364,7 @@ class AlarmRingService : Service() {
             manager.createNotificationChannel(channel)
         }
 
-        val ringIntent = RingActivity.intentFor(this, alarm.id, isSnooze, firedAt).apply {
+        val ringIntent = RingActivity.intentFor(this, alarm.id, alarm.uid, isSnooze, firedAt).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
         }
         val pi = PendingIntent.getActivity(
@@ -425,8 +440,13 @@ class AlarmRingService : Service() {
             }.getOrDefault(false)
         }
 
-        fun stop(context: Context) {
-            val intent = Intent(context, AlarmRingService::class.java).apply { action = ACTION_STOP }
+        /** Stops the ringing session identified by [alarmId]/[alarmUid] only (finding 3). */
+        fun stop(context: Context, alarmId: Int = -1, alarmUid: String? = null) {
+            val intent = Intent(context, AlarmRingService::class.java).apply {
+                action = ACTION_STOP
+                if (alarmId > 0) putExtra(AlarmScheduler.EXTRA_ALARM_ID, alarmId)
+                if (alarmUid != null) putExtra(AlarmScheduler.EXTRA_ALARM_UID, alarmUid)
+            }
             runCatching { context.startService(intent) }
         }
     }

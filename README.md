@@ -6,7 +6,7 @@
 - **اسم التطبيق:** MAlarm
 - **اسم الحزمة:** `com.magd.malarm`
 - **المطوّر:** مجد أنور — `+967 735 465 673` — `majd7772233@gmail.com`
-- **الإصدار:** 1.0.3
+- **الإصدار:** 1.0.4
 - **الموقع الرسمي:** [majd7772233-a11y.github.io/MAlarm](https://majd7772233-a11y.github.io/MAlarm/)
 
 ## المزايا
@@ -92,9 +92,9 @@ $env:JAVA_HOME = 'C:\Program Files\Java\jdk-21.0.11'   # عدّله إلى مس�
 ```
 
 - حزمة التطوير: `app/build/outputs/apk/debug/app-debug.apk`
-- حزمة الإصدار الموقّعة: `dist/MAlarm-1.0.3.apk` (أو `app/build/outputs/apk/release/app-release.apk`)
+- حزمة الإصدار الموقّعة: `dist/MAlarm-1.0.4.apk` (أو `app/build/outputs/apk/release/app-release.apk`)
 - **توقيع الإصدار (إلزامي، بلا أي تراجع إلى مفتاح debug):** يقرأ `app/build.gradle.kts` ملف `../Resource/Key Store/signing.properties` خارج المشروع، ويجب أن يحتوي على المفاتيح الأربعة كاملة: `storeFile` و`storePassword` و`keyAlias` و`keyPassword`، مع وجود ملف keystore فعلي في `storeFile`. إذا كان الملف غائباً أو ناقصاً أو غير صالح **يفشل بناء Release فوراً برسالة خطأ واضحة** (GradleException) ولا يُنتج APK موقّعاً بمفتاح debug إطلاقاً. بناء Debug والاختبارات و`lintDebug` تعمل دون هذا الملف. المفتاح وكلماته تبقى خارج المستودع ولا تُخزَّن هنا.
-- تثبيت: `adb install -r dist/MAlarm-1.0.3.apk`
+- تثبيت: `adb install -r dist/MAlarm-1.0.4.apk`
 
 ## بنية المشروع
 
@@ -109,14 +109,14 @@ app/src/main/kotlin/com/magd/malarm/
 ├── tools/                       # ToolStates/ToolMath (ساعة الإيقاف، المؤقّت، حاسبة النوم)
 ├── widget/                      # ويدجت المنبه القادم في الشاشة الرئيسية
 └── ui/                          # Strings (AR/EN), theme, Components, screens/
-app/src/test/kotlin/com/magd/malarm/   # 132 اختبار JUnit
+app/src/test/kotlin/com/magd/malarm/   # 138 اختبار JUnit
 site/                            # الموقع التعريفي الرسمي (يُنشر عبر GitHub Pages)
 .github/workflows/               # نشر الموقع تلقائياً عند كل Push إلى main
 ```
 
 ## الاختبارات
 
-132 اختبار وحدة (JUnit 4) تغطي:
+138 اختبار وحدة (JUnit 4) تغطي:
 - حساب موعد الرنين التالي (اليوم/غداً/أيام مخصصة/عطلة نهاية الأسبوع/منتصف الليل) وأقنعة الأسبوع العربي (الأحد–الخميس عمل، الجمعة–السبت عطلة).
 - المستويات، التقدّم، السلاسل اليومية، وأفضل سلسلة بلا غفوة.
 - الإنجازات والتقدّم المحدود بالهدف.

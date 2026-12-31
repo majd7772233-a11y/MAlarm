@@ -16,9 +16,11 @@ class AlarmReceiver : BroadcastReceiver() {
         val alarm = repo.getAlarm(alarmId) ?: return
         if (!alarm.enabled) return
         // A stale PendingIntent from a deleted alarm must not ring a newer alarm that recycled
-        // its numeric id. Legacy broadcasts without a uid extra stay accepted during migration.
+        // its numeric id. Review 1.0.3 finding 14: broadcasts without a verifiable uid are now
+        // rejected outright — migration assigns uids on load, and BootReceiver re-arms every
+        // alarm with uid-bearing intents right after an update.
         val alarmUid = intent.getStringExtra(AlarmScheduler.EXTRA_ALARM_UID)
-        if (!alarmUid.isNullOrBlank() && alarmUid != alarm.uid) return
+        if (alarmUid.isNullOrBlank() || alarmUid != alarm.uid) return
 
         if (!isSnooze && alarm.skipNext && alarm.isRepeating) {
             val updated = alarm.copy(skipNext = false)

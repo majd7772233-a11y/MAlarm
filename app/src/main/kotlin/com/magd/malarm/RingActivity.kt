@@ -14,7 +14,10 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -50,6 +53,7 @@ import com.magd.malarm.ui.theme.MAlarmTheme
  */
 class RingActivity : ComponentActivity() {
     private var alarmId by mutableIntStateOf(-1)
+    private var alarmUid by mutableStateOf("")
     private var snoozeSession by mutableStateOf(false)
     private var firedAt by mutableLongStateOf(0L)
     private var sessionStartedAt by mutableLongStateOf(0L)
@@ -80,17 +84,32 @@ class RingActivity : ComponentActivity() {
                             .windowInsetsPadding(WindowInsets.safeDrawing)
                             .imePadding()
                     ) {
-                        val alarm = state.alarms.firstOrNull { it.id == alarmId }
+                        // Review 1.0.3 finding 3: match BOTH the numeric id and the stable uid so
+                        // a deleted alarm's recycled id never rebinds this ringing session.
+                        val alarm = state.alarms.firstOrNull {
+                            it.id == alarmId && alarmUid.isNotBlank() && it.uid == alarmUid
+                        }
                         if (alarm == null) {
-                            Text(
-                                text = s.ringMissing,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = p.text,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier
-                                    .align(Alignment.Center)
-                                    .padding(32.dp)
-                            )
+                            Column(
+                                modifier = Modifier.align(Alignment.Center).padding(32.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    text = s.ringMissing,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = p.text,
+                                    textAlign = TextAlign.Center
+                                )
+                                Spacer(Modifier.height(16.dp))
+                                // Safe exit (back is disabled): releasing the bound stop also
+                                // clears any ghost session for this alarm identity.
+                                androidx.compose.material3.Button(onClick = {
+                                    AlarmRingService.stop(this@RingActivity, alarmId, alarmUid)
+                                    finish()
+                                }) {
+                                    Text(s.ringClose)
+                                }
+                            }
                         } else {
                             key(alarm.id, snoozeSession, firedAt) {
                                 RingScreen(
@@ -107,14 +126,14 @@ class RingActivity : ComponentActivity() {
                                             isSnoozeSession = snoozeSession
                                         )
                                         scheduler.onAlarmDismissed(alarm, snoozeSession)
-                                        AlarmRingService.stop(this@RingActivity)
+                                        AlarmRingService.stop(this@RingActivity, alarmId, alarmUid)
                                         hideIme()
                                         result
                                     },
                                     onSnooze = {
                                         repo.recordSnooze(alarm)
                                         scheduler.onSnooze(alarm, alarm.snoozeMinutes)
-                                        AlarmRingService.stop(this@RingActivity)
+                                        AlarmRingService.stop(this@RingActivity, alarmId, alarmUid)
                                         finish()
                                     },
                                     onDone = {
@@ -148,13 +167,15 @@ class RingActivity : ComponentActivity() {
 
     private fun handleIntent(intent: Intent?) {
         val incomingId = intent?.getIntExtra(AlarmScheduler.EXTRA_ALARM_ID, -1) ?: -1
+        val incomingUid = intent?.getStringExtra(AlarmScheduler.EXTRA_ALARM_UID).orEmpty()
         val incomingSnooze = intent?.getBooleanExtra(AlarmScheduler.EXTRA_IS_SNOOZE, false) ?: false
         val incomingFiredAt = intent?.getLongExtra(AlarmScheduler.EXTRA_FIRED_AT, System.currentTimeMillis())
             ?: System.currentTimeMillis()
-        if (incomingId != alarmId || incomingSnooze != snoozeSession) {
+        if (incomingId != alarmId || incomingUid != alarmUid || incomingSnooze != snoozeSession) {
             sessionStartedAt = SystemClock.elapsedRealtime()
         }
         alarmId = incomingId
+        alarmUid = incomingUid
         snoozeSession = incomingSnooze
         firedAt = incomingFiredAt
     }
@@ -192,10 +213,11 @@ class RingActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_ALARM_ID = AlarmScheduler.EXTRA_ALARM_ID
+        const val EXTRA_ALARM_UID = AlarmScheduler.EXTRA_ALARM_UID
         const val EXTRA_IS_SNOOZE = AlarmScheduler.EXTRA_IS_SNOOZE
         const val EXTRA_FIRED_AT = AlarmScheduler.EXTRA_FIRED_AT
 
-        fun intentFor(context: Context, alarmId: Int, isSnooze: Boolean, firedAt: Long): Intent =
+        fun intentFor(context: Context, alarmId: Int, alarmUid: String, isSnooze: Boolean, firedAt: Long): Intent =
             Intent(context, RingActivity::class.java).apply {
                 addFlags(
                     Intent.FLAG_ACTIVITY_NEW_TASK or
@@ -204,6 +226,7 @@ class RingActivity : ComponentActivity() {
                         Intent.FLAG_ACTIVITY_NO_USER_ACTION
                 )
                 putExtra(EXTRA_ALARM_ID, alarmId)
+                putExtra(EXTRA_ALARM_UID, alarmUid)
                 putExtra(EXTRA_IS_SNOOZE, isSnooze)
                 putExtra(EXTRA_FIRED_AT, firedAt)
             }

@@ -212,6 +212,8 @@ class RingSessionTest {
         val snooze = RingStartFailurePolicy.plan(isRepeating = false, isSnooze = true)
         assertTrue(snooze.notifyUser)
         assertFalse(snooze.rescheduleRepeat)
-        assertFalse(snooze.disableOneTime)
+        // Review 1.0.3 finding 5: a refused snooze start consumed both occurrences, so a
+        // one-time alarm must be disabled instead of staying enabled with nothing scheduled.
+        assertTrue(snooze.disableOneTime)
     }
 }

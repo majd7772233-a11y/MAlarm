@@ -191,7 +191,12 @@ fun SettingsScreen(
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             val text = runCatching {
-                context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                // Review 1.0.3 finding 10: never slurp an unbounded file into memory — cap the
+                // import at 2 MB and reject anything larger before parsing.
+                context.contentResolver.openInputStream(uri)?.use { stream ->
+                    val bytes = stream.readBytes()
+                    if (bytes.size > 2_000_000) null else bytes.toString(Charsets.UTF_8)
+                }
             }.getOrNull()
             if (text.isNullOrBlank()) {
                 toast(s.importFailed)

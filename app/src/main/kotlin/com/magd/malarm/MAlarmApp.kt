@@ -24,6 +24,9 @@ class MAlarmApp : Application() {
     var editorIsNew: Boolean by mutableStateOf(true)
     var editorAlarm: Alarm? by mutableStateOf(null)
 
+    /** True while a MainActivity is started (visible/foreground), used to arbitrate timer alerts. */
+    @Volatile var appInForeground: Boolean = false
+
     override fun onCreate() {
         super.onCreate()
         repository = AlarmRepository(this)

@@ -385,14 +385,50 @@ object ChallengeEngine {
         val inks = mutableListOf<Int>()
         val backgrounds = mutableListOf<Int>()
         repeat(rounds) {
-            // Three distinct colours: word meaning != ink != background, and the ink stays
-            // legible on the background while both clash with the written colour name.
-            val picked = (stroopColors.indices).shuffled(random).take(3)
-            words += picked[0]
-            inks += picked[1]
-            backgrounds += picked[2]
+            // Review 1.0.3 finding 9: among three distinct colours pick the (ink, background)
+            // pair with the best WCAG contrast so the word is always legible; the remaining
+            // colour becomes the word's meaning. Resample a few times to reach a readable pair.
+            var best: List<Int>? = null
+            var bestContrast = -1.0
+            repeat(24) {
+                val picked = stroopColors.indices.shuffled(random).take(3)
+                for (ink in picked) for (bg in picked) {
+                    if (ink == bg) continue
+                    val ratio = contrastRatio(stroopColors[ink].argb, stroopColors[bg].argb)
+                    if (ratio > bestContrast) {
+                        bestContrast = ratio
+                        best = listOf(picked.first { it != ink && it != bg }, ink, bg)
+                    }
+                }
+                if (bestContrast >= 3.0) return@repeat
+            }
+            val chosen = best ?: stroopColors.indices.shuffled(random).take(3)
+            words += chosen[0]
+            inks += chosen[1]
+            backgrounds += chosen[2]
         }
         return ChallengeSpec.Stroop(words, inks, backgrounds, promptList)
+    }
+
+    /** WCAG relative luminance of an ARGB colour (finding 9). */
+    fun relativeLuminance(argb: Long): Double {
+        fun channel(v: Long): Double {
+            val c = v / 255.0
+            return if (c <= 0.03928) c / 12.92 else Math.pow((c + 0.055) / 1.055, 2.4)
+        }
+        val r = channel((argb shr 16) and 0xFF)
+        val g = channel((argb shr 8) and 0xFF)
+        val b = channel(argb and 0xFF)
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+    }
+
+    /** WCAG contrast ratio (1.0..21.0) between two ARGB colours. */
+    fun contrastRatio(firstArgb: Long, secondArgb: Long): Double {
+        val l1 = relativeLuminance(firstArgb)
+        val l2 = relativeLuminance(secondArgb)
+        val hi = maxOf(l1, l2)
+        val lo = minOf(l1, l2)
+        return (hi + 0.05) / (lo + 0.05)
     }
 
     private fun generateMemory(difficulty: ChallengeDifficulty, random: Random): ChallengeSpec.Memory {
