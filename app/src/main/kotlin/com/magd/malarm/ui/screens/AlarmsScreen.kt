@@ -107,6 +107,9 @@ fun AlarmsScreen(
         state.alarms
             .flatMap { alarm ->
                 val candidates = mutableListOf<Pair<Alarm, Long>>()
+                if (!com.magd.malarm.data.ProfilePolicy.isActive(alarm.profileId, settings.activeProfileId)) {
+                    return@flatMap candidates
+                }
                 if (alarm.enabled && !alarm.skipNext) {
                     AlarmScheduler.computeNextTrigger(alarm, now)?.let { candidates += alarm to it }
                 }
@@ -209,6 +212,10 @@ fun AlarmsScreen(
                                     alarm = alarm,
                                     use24Hour = settings.use24Hour,
                                     now = now,
+                                    activeProfileId = settings.activeProfileId,
+                                    profileName = state.profiles.firstOrNull {
+                                        it.id == com.magd.malarm.data.ProfilePolicy.effectiveId(alarm.profileId)
+                                    }?.name,
                                     onEdit = { onEditAlarm(alarm.id) },
                                     onToggle = { onToggleAlarm(alarm.id, it) },
                                     onDuplicate = { onDuplicateAlarm(alarm.id) },
@@ -497,6 +504,8 @@ private fun AlarmCard(
     alarm: Alarm,
     use24Hour: Boolean,
     now: Long,
+    activeProfileId: String = com.magd.malarm.data.RoutineProfile.DEFAULT_ID,
+    profileName: String? = null,
     onEdit: () -> Unit,
     onToggle: (Boolean) -> Unit,
     onDuplicate: () -> Unit,
@@ -510,8 +519,11 @@ private fun AlarmCard(
     val timeColor = if (alarm.enabled) p.text else p.textMuted
     val defaultLabel = if (s.arabic) "منبه" else "Alarm"
     val label = alarm.label.ifBlank { defaultLabel }
+    val profileActive = com.magd.malarm.data.ProfilePolicy.isActive(alarm.profileId, activeProfileId)
     val nextTrigger = remember(alarm, now) {
-        if (alarm.enabled && !alarm.skipNext) AlarmScheduler.computeNextTrigger(alarm, now) else null
+        if (alarm.enabled && !alarm.skipNext && profileActive) {
+            AlarmScheduler.computeNextTrigger(alarm, now)
+        } else null
     }
     val countdownText = nextTrigger?.let { s.afterDuration(TimeUtils.formatCountdown(it - now, s.arabic)) }
 
@@ -646,6 +658,18 @@ private fun AlarmCard(
                         .padding(horizontal = 8.dp, vertical = 4.dp)
                 )
             }
+        }
+        if (!profileActive) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = s.profileInactive(profileName ?: s.alarmProfileTitle),
+                style = MaterialTheme.typography.labelSmall,
+                color = p.warning,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(p.warning.copy(alpha = 0.14f))
+                    .padding(horizontal = 8.dp, vertical = 3.dp)
+            )
         }
         if (alarm.skipNext) {
             Spacer(Modifier.height(8.dp))

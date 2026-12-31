@@ -21,6 +21,17 @@ class AlarmReceiver : BroadcastReceiver() {
         // alarm with uid-bearing intents right after an update.
         val alarmUid = intent.getStringExtra(AlarmScheduler.EXTRA_ALARM_UID)
         if (alarmUid.isNullOrBlank() || alarmUid != alarm.uid) return
+        // Phase 3: an alarm whose routine profile is no longer active must not ring even if a
+        // stale PendingIntent survived the profile switch.
+        if (!com.magd.malarm.data.ProfilePolicy.isActive(
+                alarm.profileId, repo.state.value.settings.activeProfileId
+            )
+        ) return
+
+        if (!isSnooze && alarm.snoozeCount > 0) {
+            // Fresh occurrence: the advanced-snooze counter starts over (Phase 3).
+            repo.updateAlarm(alarm.copy(snoozeCount = 0))
+        }
 
         if (!isSnooze && alarm.skipNext && alarm.isRepeating) {
             val updated = alarm.copy(skipNext = false)

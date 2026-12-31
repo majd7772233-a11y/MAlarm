@@ -77,18 +77,29 @@ class AlarmRepository(context: Context) {
             repair = { StoreSchema.normaliseProgress(it) }
         )
 
-        val recovered = alarmsRes.recoveredFromBackup || settingsRes.recoveredFromBackup || progressRes.recoveredFromBackup
+        val profilesRes = BackupPolicy.resolve(
+            primaryJson = prefs.getString(KEY_PROFILES, null),
+            backupJson = prefs.getString(KEY_PROFILES_BACKUP, null),
+            treatEmptyAsLoss = false,
+            parse = { json -> gson.fromJson(json, Array<RoutineProfile>::class.java)?.toList() },
+            isEmpty = { false },
+            repair = { StoreSchema.normaliseProfiles(it) }
+        )
+
+        val recovered = alarmsRes.recoveredFromBackup || settingsRes.recoveredFromBackup ||
+            progressRes.recoveredFromBackup || profilesRes.recoveredFromBackup
         val loaded = AppState(
             alarms = alarmsRes.value ?: emptyList(),
             settings = settingsRes.value ?: AppSettings(),
-            progress = progressRes.value ?: ProgressData()
+            progress = progressRes.value ?: ProgressData(),
+            profiles = StoreSchema.normaliseProfiles(profilesRes.value ?: emptyList())
         )
         // Schema migration (Phase 2): legacy installs have no version stamp (schema 0).
         // Run the migration chain once, then persist so the migrated form is what stays on disk.
         val storedVersion = prefs.getInt(KEY_SCHEMA_VERSION, StoreSchema.LEGACY_SCHEMA)
         val needsMigration = storedVersion < StoreSchema.CURRENT_SCHEMA
         val state = if (needsMigration) {
-            StoreSchema.migrate(storedVersion, loaded.alarms, loaded.settings, loaded.progress)
+            StoreSchema.migrate(storedVersion, loaded.alarms, loaded.settings, loaded.progress, loaded.profiles)
         } else loaded
         if (recovered || needsMigration) {
             // A value was rescued from a backup, or the model was migrated: immediately persist
@@ -115,11 +126,16 @@ class AlarmRepository(context: Context) {
         val prevAlarms = prefs.getString(KEY_ALARMS, null)
         val prevSettings = prefs.getString(KEY_SETTINGS, null)
         val prevProgress = prefs.getString(KEY_PROGRESS, null)
+        val prevProfiles = prefs.getString(KEY_PROFILES, null)
         val editor = prefs.edit()
             .putString(KEY_ALARMS, gson.toJson(state.alarms))
             .putString(KEY_SETTINGS, gson.toJson(state.settings))
             .putString(KEY_PROGRESS, gson.toJson(state.progress))
+            .putString(KEY_PROFILES, gson.toJson(state.profiles))
             .putInt(KEY_SCHEMA_VERSION, StoreSchema.CURRENT_SCHEMA)
+        if (prevProfiles != null && parsesAs(prevProfiles, Array<RoutineProfile>::class.java)) {
+            editor.putString(KEY_PROFILES_BACKUP, prevProfiles)
+        }
         if (prevAlarms != null && parsesAs(prevAlarms, Array<Alarm>::class.java)) {
             editor.putString(KEY_ALARMS_BACKUP, prevAlarms)
         }
@@ -230,7 +246,43 @@ class AlarmRepository(context: Context) {
         val stat = _state.value.progress.stats[key] ?: DailyStat(key)
         val updatedStat = stat.copy(snoozes = stat.snoozes + 1, snoozedOnDay = true)
         val progress = _state.value.progress.copy(stats = _state.value.progress.stats + (key to updatedStat))
-        update { it.copy(progress = progress) }
+        // Phase 3 advanced snooze: count this snooze against the alarm's per-occurrence limit.
+        update { st ->
+            st.copy(
+                progress = progress,
+                alarms = st.alarms.map {
+                    if (it.id == alarm.id) it.copy(snoozeCount = (it.snoozeCount + 1).coerceAtMost(20)) else it
+                }
+            )
+        }
+    }
+
+    /** Creates a routine profile and returns it (Phase 3). */
+    fun addProfile(name: String): RoutineProfile {
+        val profile = RoutineProfile(
+            id = java.util.UUID.randomUUID().toString(),
+            name = name.trim().take(30).ifBlank { "ملف روتين" },
+            createdAt = System.currentTimeMillis()
+        )
+        update { it.copy(profiles = StoreSchema.normaliseProfiles(it.profiles + profile)) }
+        return profile
+    }
+
+    /** Deletes a non-default profile; its alarms fall back to the default profile. */
+    fun deleteProfile(profileId: String) {
+        if (profileId == RoutineProfile.DEFAULT_ID) return
+        update { st ->
+            val settings = if (st.settings.activeProfileId == profileId) {
+                st.settings.copy(activeProfileId = RoutineProfile.DEFAULT_ID)
+            } else st.settings
+            st.copy(
+                settings = settings,
+                profiles = StoreSchema.normaliseProfiles(st.profiles.filterNot { it.id == profileId }),
+                alarms = st.alarms.map {
+                    if (it.profileId == profileId) it.copy(profileId = "") else it
+                }
+            )
+        }
     }
 
     /** Records a solved challenge and returns points earned plus any newly unlocked achievements. */
@@ -401,5 +453,7 @@ class AlarmRepository(context: Context) {
         private const val KEY_RINGTONE_FALLBACK = "ringtone_fallback_notice"
         private const val KEY_SCHEMA_VERSION = "schema_version"
         private const val KEY_HISTORY = "alarm_history_v1"
+        private const val KEY_PROFILES = "profiles_v1"
+        private const val KEY_PROFILES_BACKUP = "profiles_v1_lastgood"
     }
 }

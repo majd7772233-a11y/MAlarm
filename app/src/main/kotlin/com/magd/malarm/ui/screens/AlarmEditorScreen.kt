@@ -40,8 +40,12 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.EventBusy
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PauseCircle
@@ -116,7 +120,8 @@ fun AlarmEditorScreen(
     onClose: () -> Unit,
     onSave: (Alarm) -> Unit,
     onDelete: (() -> Unit)? = null,
-    onDuplicate: (() -> Unit)? = null
+    onDuplicate: (() -> Unit)? = null,
+    profiles: List<com.magd.malarm.data.RoutineProfile> = listOf(com.magd.malarm.data.RoutineProfile())
 ) {
     val p = LocalPalette.current
     val s = LocalStrings.current
@@ -126,6 +131,7 @@ fun AlarmEditorScreen(
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showAlarmPreview by remember { mutableStateOf(false) }
     var previewing by remember { mutableStateOf(false) }
+    var datePickerFor by remember { mutableStateOf<String?>(null) }
     val player = remember { AlarmSoundPlayer(context) }
     val phoneUri = remember { RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)?.toString() }
 
@@ -513,6 +519,28 @@ fun AlarmEditorScreen(
                             )
                         }
                     }
+                    Spacer(Modifier.height(14.dp))
+                    Text(text = s.maxSnoozesTitle, style = MaterialTheme.typography.labelMedium, color = p.textMuted)
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(0, 1, 2, 3, 5).forEach { max ->
+                            SelectChip(
+                                label = s.maxSnoozesLabel(max),
+                                selected = draft.maxSnoozes == max,
+                                onClick = { draft = draft.copy(maxSnoozes = max) }
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(text = s.snoozeEscalation, style = MaterialTheme.typography.titleSmall, color = p.text)
+                            Spacer(Modifier.height(2.dp))
+                            Text(text = s.snoozeEscalationDesc, style = MaterialTheme.typography.bodySmall, color = p.textMuted)
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        AppSwitch(checked = draft.snoozeEscalation, onCheckedChange = { draft = draft.copy(snoozeEscalation = it) })
+                    }
                 }
             }
 
@@ -552,6 +580,69 @@ fun AlarmEditorScreen(
                     }
                     Spacer(Modifier.width(10.dp))
                     AppSwitch(checked = draft.gradualWake, onCheckedChange = { draft = draft.copy(gradualWake = it) })
+                }
+            }
+
+            Spacer(Modifier.height(18.dp))
+
+            // ---------- Routine profile (Phase 3) ----------
+            SectionHeader(title = s.alarmProfileTitle, icon = Icons.Filled.Folder)
+            Spacer(Modifier.height(8.dp))
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                profiles.forEach { profile ->
+                    SelectChip(
+                        label = if (profile.id == com.magd.malarm.data.RoutineProfile.DEFAULT_ID) s.defaultProfile else profile.name,
+                        selected = com.magd.malarm.data.ProfilePolicy.effectiveId(draft.profileId) == profile.id,
+                        onClick = { draft = draft.copy(profileId = profile.id) }
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(18.dp))
+
+            // ---------- Date exceptions (Phase 3) ----------
+            SectionHeader(title = s.exceptionsTitle, icon = Icons.Filled.EventBusy)
+            Spacer(Modifier.height(8.dp))
+            GlassCard(contentPadding = PaddingValues(14.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SecondaryButton(
+                        text = s.addSkipDate,
+                        onClick = { datePickerFor = "skip" },
+                        modifier = Modifier.weight(1f),
+                        icon = Icons.Filled.PlayArrow
+                    )
+                    SecondaryButton(
+                        text = s.addExtraDate,
+                        onClick = { datePickerFor = "extra" },
+                        modifier = Modifier.weight(1f),
+                        icon = Icons.Filled.Add
+                    )
+                }
+                if (draft.skipDates.isEmpty() && draft.extraDates.isEmpty()) {
+                    Spacer(Modifier.height(10.dp))
+                    Text(text = s.noExceptionDates, style = MaterialTheme.typography.bodySmall, color = p.textMuted)
+                }
+                draft.skipDates.sorted().forEach { key ->
+                    Spacer(Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(text = "⛔ $key", style = MaterialTheme.typography.labelMedium, color = p.danger, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { draft = draft.copy(skipDates = draft.skipDates - key) }) {
+                            Text(s.delete, color = p.danger)
+                        }
+                    }
+                }
+                draft.extraDates.sorted().forEach { key ->
+                    Spacer(Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(text = "➕ $key", style = MaterialTheme.typography.labelMedium, color = p.accent, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { draft = draft.copy(extraDates = draft.extraDates - key) }) {
+                            Text(s.delete, color = p.danger)
+                        }
+                    }
                 }
             }
 
@@ -614,6 +705,35 @@ fun AlarmEditorScreen(
                 }
             }
             }
+        }
+    }
+
+    val pickerMode = datePickerFor
+    if (pickerMode != null) {
+        val dateState = androidx.compose.material3.rememberDatePickerState(
+            initialSelectedDateMillis = System.currentTimeMillis()
+        )
+        androidx.compose.material3.DatePickerDialog(
+            onDismissRequest = { datePickerFor = null },
+            confirmButton = {
+                TextButton(onClick = {
+                    val picked = dateState.selectedDateMillis
+                    if (picked != null) {
+                        val key = com.magd.malarm.data.TimeUtils.dateKey(picked)
+                        draft = if (pickerMode == "skip") {
+                            draft.copy(skipDates = draft.skipDates + key, extraDates = draft.extraDates - key)
+                        } else {
+                            draft.copy(extraDates = draft.extraDates + key, skipDates = draft.skipDates - key)
+                        }
+                    }
+                    datePickerFor = null
+                }) { Text(s.done) }
+            },
+            dismissButton = {
+                TextButton(onClick = { datePickerFor = null }) { Text(s.cancel) }
+            }
+        ) {
+            androidx.compose.material3.DatePicker(state = dateState)
         }
     }
 

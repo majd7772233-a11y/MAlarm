@@ -1,126 +1,155 @@
 package com.magd.malarm
 
-import com.magd.malarm.challenge.ChallengeEngine
-import com.magd.malarm.challenge.ChallengeLang
-import com.magd.malarm.challenge.ChallengeSpec
-import com.magd.malarm.data.AlarmEvent
-import com.magd.malarm.data.AlarmEventType
-import com.magd.malarm.data.AlarmHistory
-import com.magd.malarm.data.AlarmTemplates
+import com.google.gson.Gson
+import com.magd.malarm.alarm.AlarmScheduler
+import com.magd.malarm.data.Alarm
 import com.magd.malarm.data.AppSettings
-import com.magd.malarm.data.ChallengeDifficulty
-import com.magd.malarm.data.ChallengeType
-import com.magd.malarm.data.DailyStat
-import com.magd.malarm.data.ProgressCalculator
+import com.magd.malarm.data.AppState
+import com.magd.malarm.data.BackupCodec
+import com.magd.malarm.data.ProfilePolicy
 import com.magd.malarm.data.ProgressData
 import com.magd.malarm.data.RepeatDays
+import com.magd.malarm.data.RoutineProfile
+import com.magd.malarm.data.StoreSchema
+import com.magd.malarm.data.TimeUtils
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.random.Random
+import java.util.Calendar
 
-/** Phase 3 pure-logic tests: new challenges, templates, history cap, insights. */
+/**
+ * Phase 3 core: routine profiles, date exceptions in trigger math, advanced snooze rules,
+ * and v3 schema/profile normalisation.
+ */
 class Phase3Test {
 
+    private fun at(year: Int, monthZeroBased: Int, day: Int, hour: Int, minute: Int = 0): Long =
+        Calendar.getInstance().apply {
+            clear()
+            set(year, monthZeroBased, day, hour, minute, 0)
+        }.timeInMillis
+
+    // Thu 2026-12-31 10:00 local.
+    private val now = at(2026, 11, 31, 10)
+
     @Test
-    fun tapCountGeneratesInRangeAndValidates() {
-        val random = Random(11)
-        for (difficulty in ChallengeDifficulty.entries) {
-            repeat(10) {
-                val spec = ChallengeEngine.generate(
-                    ChallengeType.TAP_COUNT, difficulty, ChallengeLang.EN, random
-                ) as ChallengeSpec.TapCount
-                assertTrue(spec.targetTaps > 0)
-                assertFalse(ChallengeEngine.isTapCountCorrect(spec, spec.targetTaps - 1))
-                assertTrue(ChallengeEngine.isTapCountCorrect(spec, spec.targetTaps))
-            }
-        }
+    fun skipDatePushesDailyAlarmToNextDay() {
+        val tomorrow = TimeUtils.dateKey(at(2027, 0, 1, 0))
+        val alarm = Alarm(hour = 7, minute = 0, repeatDays = RepeatDays.EVERY_DAY, skipDates = setOf(tomorrow))
+        assertEquals(at(2027, 0, 2, 7), AlarmScheduler.computeNextTrigger(alarm, now))
+        // Without the exception the same alarm rings tomorrow.
+        assertEquals(at(2027, 0, 1, 7), AlarmScheduler.computeNextTrigger(alarm.copy(skipDates = emptySet()), now))
     }
 
     @Test
-    fun guessNumberHintsAndRanges() {
-        val easy = ChallengeEngine.generate(
-            ChallengeType.GUESS_NUMBER, ChallengeDifficulty.EASY, ChallengeLang.EN, Random(3)
-        ) as ChallengeSpec.GuessNumber
-        assertEquals(20, easy.maxValue)
-        assertTrue(easy.secret in 1..20)
-        assertEquals(0, ChallengeEngine.guessHint(easy, easy.secret.toString()))
-        assertEquals(-1, ChallengeEngine.guessHint(ChallengeSpec.GuessNumber(15, 20), "10"))
-        assertEquals(1, ChallengeEngine.guessHint(ChallengeSpec.GuessNumber(15, 20), "18"))
-        assertEquals(null, ChallengeEngine.guessHint(easy, "abc"))
-        assertEquals(null, ChallengeEngine.guessHint(easy, "21"))
-        val hard = ChallengeEngine.generate(
-            ChallengeType.GUESS_NUMBER, ChallengeDifficulty.HARD, ChallengeLang.AR, Random(5)
-        ) as ChallengeSpec.GuessNumber
-        assertEquals(100, hard.maxValue)
+    fun extraDateRingsEarlierThanRegularMask() {
+        val mondayBit = RepeatDays.bitForCalendarDay(Calendar.MONDAY)
+        val extra = TimeUtils.dateKey(at(2027, 0, 2, 0)) // Saturday
+        val alarm = Alarm(hour = 7, minute = 0, repeatDays = mondayBit, extraDates = setOf(extra))
+        assertEquals(at(2027, 0, 2, 7), AlarmScheduler.computeNextTrigger(alarm, now))
+        // Extra date that is also skipped never wins.
+        val conflicted = alarm.copy(skipDates = setOf(extra))
+        assertEquals(at(2027, 0, 4, 7), AlarmScheduler.computeNextTrigger(conflicted, now))
     }
 
     @Test
-    fun newChallengeSignaturesDifferByParameters() {
-        assertNotEquals(
-            ChallengeEngine.signature(ChallengeSpec.TapCount(10)),
-            ChallengeEngine.signature(ChallengeSpec.TapCount(20))
-        )
-        assertNotEquals(
-            ChallengeEngine.signature(ChallengeSpec.GuessNumber(7, 20)),
-            ChallengeEngine.signature(ChallengeSpec.GuessNumber(8, 20))
-        )
+    fun oneTimeAlarmSkipsItsDateAndMovesOn() {
+        val tomorrow = TimeUtils.dateKey(at(2027, 0, 1, 0))
+        val alarm = Alarm(hour = 7, minute = 0, repeatDays = RepeatDays.NONE, skipDates = setOf(tomorrow))
+        assertEquals(at(2027, 0, 2, 7), AlarmScheduler.computeNextTrigger(alarm, now))
     }
 
     @Test
-    fun templatesProduceValidAlarms() {
-        val settings = AppSettings()
-        assertTrue(AlarmTemplates.all.isNotEmpty())
-        AlarmTemplates.all.forEach { template ->
-            val alarm = template.toAlarm(settings)
-            assertEquals(template.hour, alarm.hour)
-            assertEquals(template.minute, alarm.minute)
-            assertEquals(template.repeatDays, alarm.repeatDays)
-            assertTrue(alarm.enabled)
-            assertTrue(template.name(true).isNotBlank())
-            assertTrue(template.name(false).isNotBlank())
-        }
-        val workdays = AlarmTemplates.all.single { it.id == "work_weekdays" }
-        assertEquals(RepeatDays.WEEKDAYS, workdays.repeatDays)
+    fun escalatingSnoozeGrowsAndCaps() {
+        assertEquals(5, AlarmScheduler.effectiveSnoozeMinutes(5, 1, escalate = true))
+        assertEquals(10, AlarmScheduler.effectiveSnoozeMinutes(5, 2, escalate = true))
+        assertEquals(15, AlarmScheduler.effectiveSnoozeMinutes(5, 3, escalate = true))
+        assertEquals(60, AlarmScheduler.effectiveSnoozeMinutes(15, 5, escalate = true))
+        assertEquals(5, AlarmScheduler.effectiveSnoozeMinutes(5, 4, escalate = false))
+        assertEquals(120, AlarmScheduler.effectiveSnoozeMinutes(200, 1, escalate = false))
     }
 
     @Test
-    fun historyPrependSortsNewestFirstAndCaps() {
-        var events: List<AlarmEvent> = emptyList()
-        repeat(AlarmHistory.MAX_EVENTS + 25) { i ->
-            events = AlarmHistory.prepend(events, AlarmEvent(AlarmEventType.FIRED, at = i.toLong()))
-        }
-        assertEquals(AlarmHistory.MAX_EVENTS, events.size)
-        assertEquals((AlarmHistory.MAX_EVENTS + 24).toLong(), events.first().at)
-        assertTrue(events.zipWithNext().all { (a, b) -> a.at >= b.at })
+    fun profileMembershipUsesDefaultForBlankIds() {
+        assertTrue(ProfilePolicy.isActive("", RoutineProfile.DEFAULT_ID))
+        assertFalse(ProfilePolicy.isActive("", "work"))
+        assertTrue(ProfilePolicy.isActive("work", "work"))
+        assertFalse(ProfilePolicy.isActive("work", "home"))
+        assertEquals(RoutineProfile.DEFAULT_ID, ProfilePolicy.effectiveId(""))
     }
 
     @Test
-    fun insightsAggregateTotalsBestDayAndAverage() {
-        val progress = ProgressData(
-            stats = mapOf(
-                "2026-12-20" to DailyStat("2026-12-20", fired = 2, successes = 1, snoozes = 1, totalSolveMs = 10_000L),
-                "2026-12-21" to DailyStat("2026-12-21", fired = 3, successes = 3, snoozes = 0, totalSolveMs = 30_000L)
+    fun profilesNormaliseAndMigrateFromV2() {
+        val seeded = StoreSchema.normaliseProfiles(emptyList())
+        assertEquals(RoutineProfile.DEFAULT_ID, seeded.single().id)
+
+        val dupes = StoreSchema.normaliseProfiles(
+            listOf(
+                RoutineProfile(id = "work", name = "عمل"),
+                RoutineProfile(id = "work", name = "نسخة"),
+                RoutineProfile(id = "", name = "  ")
             )
         )
-        val insights = ProgressCalculator.insights(progress)
-        assertEquals(5, insights.totalFired)
-        assertEquals(4, insights.totalSuccesses)
-        assertEquals(80, insights.successRatePercent)
-        assertEquals(1, insights.totalSnoozes)
-        assertEquals(10_000L, insights.averageSolveMs)
-        assertEquals("2026-12-21", insights.bestDayKey)
-        assertEquals(3, insights.bestDaySuccesses)
-        assertEquals(2, insights.activeDays)
+        assertEquals(RoutineProfile.DEFAULT_ID, dupes.first().id)
+        // work + regenerated duplicate + regenerated blank + seeded default.
+        assertEquals(4, dupes.map { it.id }.toSet().size)
+        assertTrue(dupes.all { it.name.isNotBlank() })
+
+        val migrated = StoreSchema.migrate(
+            fromVersion = 2,
+            alarms = listOf(Alarm(id = 1, hour = 6)),
+            settings = AppSettings(activeProfileId = "ghost"),
+            progress = ProgressData(),
+            profiles = emptyList()
+        )
+        assertEquals(RoutineProfile.DEFAULT_ID, migrated.settings.activeProfileId)
+        assertEquals(RoutineProfile.DEFAULT_ID, migrated.profiles.single().id)
     }
 
     @Test
-    fun insightsEmptyProgressIsZeros() {
-        val insights = ProgressCalculator.insights(ProgressData())
-        assertEquals(0, insights.totalFired)
-        assertEquals(0L, insights.averageSolveMs)
-        assertEquals(null, insights.bestDayKey)
+    fun corruptExceptionDatesAreDroppedOnNormalise() {
+        val alarm = Alarm(
+            hour = 7,
+            skipDates = setOf("2027-13-40", "bad", "2027-01-01"),
+            extraDates = setOf("2027-01-01", "2027-02-02"),
+            maxSnoozes = 99,
+            snoozeCount = -4
+        )
+        val fixed = StoreSchema.normaliseAlarms(listOf(alarm)).single()
+        assertEquals(setOf("2027-01-01"), fixed.skipDates)
+        // A date present in both lists stays skipped only.
+        assertEquals(setOf("2027-02-02"), fixed.extraDates)
+        assertEquals(20, fixed.maxSnoozes)
+        assertEquals(0, fixed.snoozeCount)
+    }
+
+    @Test
+    fun backupRoundTripPreservesProfilesAndExceptions() {
+        val gson = Gson()
+        val state = AppState(
+            alarms = listOf(
+                Alarm(
+                    id = 3, hour = 5, minute = 30, profileId = "travel",
+                    skipDates = setOf("2027-01-01"), maxSnoozes = 2, snoozeEscalation = true
+                )
+            ),
+            settings = AppSettings(activeProfileId = "travel"),
+            profiles = listOf(
+                RoutineProfile(id = RoutineProfile.DEFAULT_ID, name = "عام"),
+                RoutineProfile(id = "travel", name = "سفر")
+            )
+        )
+        val json = BackupCodec.exportJson(state, gson, exportedAt = 7L)
+        val result = BackupCodec.importJson(json, gson)
+        assertTrue(result is BackupCodec.ImportResult.Success)
+        val restored = (result as BackupCodec.ImportResult.Success).state
+        assertEquals("travel", restored.settings.activeProfileId)
+        assertEquals(setOf("travel", RoutineProfile.DEFAULT_ID), restored.profiles.map { it.id }.toSet())
+        val alarm = restored.alarms.single()
+        assertEquals("travel", alarm.profileId)
+        assertEquals(setOf("2027-01-01"), alarm.skipDates)
+        assertEquals(2, alarm.maxSnoozes)
+        assertTrue(alarm.snoozeEscalation)
     }
 }

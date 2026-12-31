@@ -41,6 +41,10 @@ class NextAlarmWidget : AppWidgetProvider() {
             val next = repo.state.value.alarms
                 .flatMap { alarm ->
                     val candidates = mutableListOf<Pair<com.magd.malarm.data.Alarm, Long>>()
+                    val profileActive = com.magd.malarm.data.ProfilePolicy.isActive(
+                        alarm.profileId, settings.activeProfileId
+                    )
+                    if (!profileActive) return@flatMap candidates
                     if (alarm.enabled && !alarm.skipNext) {
                         AlarmScheduler.computeNextTrigger(alarm, now)?.let { candidates += alarm to it }
                     }

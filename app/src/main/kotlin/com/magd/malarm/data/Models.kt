@@ -54,7 +54,19 @@ data class Alarm(
     val category: AlarmCategory? = AlarmCategory.GENERAL,
     val createdAt: Long = System.currentTimeMillis(),
     /** Stable identity that is never reused when a numeric id is recycled. */
-    val uid: String = ""
+    val uid: String = "",
+    /** Routine profile this alarm belongs to; blank means the default profile (Phase 3). */
+    val profileId: String = "",
+    /** yyyy-MM-dd dates on which this alarm must not ring (Phase 3 date exceptions). */
+    val skipDates: Set<String> = emptySet(),
+    /** yyyy-MM-dd extra dates on which this alarm rings even if its repeat mask excludes them. */
+    val extraDates: Set<String> = emptySet(),
+    /** Maximum snoozes per occurrence; 0 means unlimited (Phase 3 advanced snooze). */
+    val maxSnoozes: Int = 0,
+    /** When true each snooze lasts base × snooze number, capped at 60 minutes. */
+    val snoozeEscalation: Boolean = false,
+    /** Snoozes already taken for the current occurrence; reset when the alarm next fires/solves. */
+    val snoozeCount: Int = 0
 ) {
     val isRepeating: Boolean get() = repeatDays != 0
 
@@ -73,6 +85,8 @@ data class AppSettings(
     val fontSizeSp: Int = 12,
     /** Phase 2 (finding 11): follow the Android system font scale unless the user opts into the app slider. */
     val followSystemFontScale: Boolean = true,
+    /** Active routine profile id; only its alarms are scheduled (Phase 3). */
+    val activeProfileId: String = RoutineProfile.DEFAULT_ID,
     val use24Hour: Boolean = false
 ) {
     /** Defaults that survive a stored value the current build no longer recognises. */
@@ -104,10 +118,31 @@ data class ProgressData(
     val fastestSolveMs: Long = 0L
 )
 
+/** A named routine profile (Phase 3): switching profiles re-arms only its alarms. */
+data class RoutineProfile(
+    val id: String = DEFAULT_ID,
+    val name: String = "عام",
+    val createdAt: Long = System.currentTimeMillis()
+) {
+    companion object {
+        const val DEFAULT_ID = "default"
+    }
+}
+
+/** Pure routine-profile membership rule shared by scheduler, widget and home screen. */
+object ProfilePolicy {
+    fun effectiveId(alarmProfileId: String): String =
+        alarmProfileId.ifBlank { RoutineProfile.DEFAULT_ID }
+
+    fun isActive(alarmProfileId: String, activeProfileId: String): Boolean =
+        effectiveId(alarmProfileId) == activeProfileId.ifBlank { RoutineProfile.DEFAULT_ID }
+}
+
 data class AppState(
     val alarms: List<Alarm> = emptyList(),
     val settings: AppSettings = AppSettings(),
-    val progress: ProgressData = ProgressData()
+    val progress: ProgressData = ProgressData(),
+    val profiles: List<RoutineProfile> = listOf(RoutineProfile())
 )
 
 data class SuccessResult(

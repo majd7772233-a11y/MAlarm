@@ -254,7 +254,8 @@ fun RingScreen(
             }
 
             // ---------- Snooze ----------
-            if (alarm.snoozeEnabled) {
+            val snoozeLimitReached = alarm.maxSnoozes > 0 && alarm.snoozeCount >= alarm.maxSnoozes
+            if (alarm.snoozeEnabled && !snoozeLimitReached) {
                 SecondaryButton(
                     text = s.ringSnoozeMinutes(alarm.snoozeMinutes),
                     onClick = onSnooze,
@@ -267,7 +268,7 @@ fun RingScreen(
                 Text(text = s.ringSnoozeHint, style = MaterialTheme.typography.bodySmall, color = p.textMuted, textAlign = TextAlign.Center)
             } else {
                 Text(
-                    text = s.ringSnoozeDisabled,
+                    text = if (snoozeLimitReached) s.snoozeLimitReached else s.ringSnoozeDisabled,
                     style = MaterialTheme.typography.bodySmall,
                     color = p.textMuted,
                     textAlign = TextAlign.Center,

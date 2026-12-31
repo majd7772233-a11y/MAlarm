@@ -36,6 +36,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BatteryChargingFull
@@ -120,7 +122,9 @@ fun SettingsScreen(
     onClearStats: () -> Unit,
     onOpenAbout: () -> Unit = {},
     onExportJson: () -> String = { "" },
-    onImportJson: (String) -> Boolean = { false }
+    onImportJson: (String) -> Boolean = { false },
+    onAddProfile: (String) -> Unit = {},
+    onDeleteProfile: (String) -> Unit = {}
 ) {
     val p = LocalPalette.current
     val s = LocalStrings.current
@@ -181,6 +185,8 @@ fun SettingsScreen(
 
     var showClearConfirm by remember { mutableStateOf(false) }
     var pendingImportJson by remember { mutableStateOf<String?>(null) }
+    var showAddProfile by remember { mutableStateOf(false) }
+    var newProfileName by remember { mutableStateOf("") }
 
     // Manual backup export via Storage Access Framework (Phase 2). The file replaces the
     // excluded cloud/device backup, keeping data movement fully user-initiated.
@@ -389,6 +395,50 @@ fun SettingsScreen(
                 }
             }
         }
+        }
+
+        Spacer(Modifier.height(18.dp))
+
+        // ---------------- Routine profiles (Phase 3) ----------------
+        Column(modifier = Modifier.fillMaxWidth().animateEntrance(delayMs = 140)) {
+            SectionHeader(title = s.profilesTitle, icon = Icons.Filled.Folder)
+            Spacer(Modifier.height(2.dp))
+            Text(text = s.profilesDesc, style = MaterialTheme.typography.bodySmall, color = p.textMuted)
+            Spacer(Modifier.height(8.dp))
+            GlassCard(contentPadding = PaddingValues(14.dp)) {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    state.profiles.forEach { profile ->
+                        SelectChip(
+                            label = if (profile.id == com.magd.malarm.data.RoutineProfile.DEFAULT_ID) s.defaultProfile else profile.name,
+                            selected = settings.activeProfileId == profile.id,
+                            onClick = { onUpdateSettings(settings.copy(activeProfileId = profile.id)) }
+                        )
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SecondaryButton(
+                        text = s.addProfile,
+                        onClick = { showAddProfile = true },
+                        modifier = Modifier.weight(1f),
+                        icon = Icons.Filled.Add
+                    )
+                    if (settings.activeProfileId != com.magd.malarm.data.RoutineProfile.DEFAULT_ID) {
+                        SecondaryButton(
+                            text = s.deleteProfile,
+                            onClick = { onDeleteProfile(settings.activeProfileId) },
+                            modifier = Modifier.weight(1f),
+                            icon = Icons.Filled.DeleteOutline,
+                            contentColor = p.danger,
+                            borderColor = p.danger.copy(alpha = 0.45f)
+                        )
+                    }
+                }
+            }
         }
 
         Spacer(Modifier.height(18.dp))
@@ -692,6 +742,41 @@ fun SettingsScreen(
             color = p.textMuted,
             modifier = Modifier.fillMaxWidth(),
             textAlign = androidx.compose.ui.text.style.TextAlign.Center
+        )
+    }
+
+    if (showAddProfile) {
+        AlertDialog(
+            onDismissRequest = { showAddProfile = false },
+            containerColor = if (p.dark) Color(0xFF1D1738) else Color.White,
+            titleContentColor = p.text,
+            textContentColor = p.textMuted,
+            shape = RoundedCornerShape(24.dp),
+            title = { Text(s.addProfile, style = MaterialTheme.typography.titleLarge) },
+            text = {
+                androidx.compose.material3.OutlinedTextField(
+                    value = newProfileName,
+                    onValueChange = { if (it.length <= 30) newProfileName = it },
+                    singleLine = true,
+                    placeholder = { Text(s.profileNameHint) },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = newProfileName.isNotBlank(),
+                    onClick = {
+                        onAddProfile(newProfileName.trim())
+                        newProfileName = ""
+                        showAddProfile = false
+                    }
+                ) { Text(s.addProfile, color = p.accent, style = MaterialTheme.typography.labelLarge) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAddProfile = false }) {
+                    Text(s.cancel, color = p.textMuted, style = MaterialTheme.typography.labelLarge)
+                }
+            }
         )
     }
 

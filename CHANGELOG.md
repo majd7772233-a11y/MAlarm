@@ -4,6 +4,17 @@ All notable changes to MAlarm are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0] - 2026-12-31
+
+### Added
+- Routine profiles: named profiles (Work, Study, Travel, Ramadan…) in Settings; only the active
+  profile's alarms are scheduled, with inactive-profile alarms badged on their cards and excluded
+  from the widget/home "next alarm". Schema v3 migration with a safe default profile.
+- Date exceptions per alarm: skip specific dates or add extra ring dates (e.g. an exam day),
+  honoured by the scheduler, receiver, widget and home countdown.
+- Advanced snooze: per-alarm maximum snoozes (unlimited by default), optional escalating snooze
+  duration (base × snooze number, capped at 60 min), and a snooze counter reset on each new ring.
+
 ## [1.1.0] - 2026-12-31
 
 ### Added
@@ -122,6 +133,7 @@ First public release.
 - Official site in `site/`, deployed to GitHub Pages by GitHub Actions
 - Unit test suite (107 tests)
 
+[1.2.0]: https://github.com/majd7772233-a11y/MAlarm/releases/tag/v1.2.0
 [1.1.0]: https://github.com/majd7772233-a11y/MAlarm/releases/tag/v1.1.0
 [1.0.4]: https://github.com/majd7772233-a11y/MAlarm/releases/tag/v1.0.4
 [1.0.3]: https://github.com/majd7772233-a11y/MAlarm/releases/tag/v1.0.3

@@ -24,10 +24,16 @@ class AlarmScheduler(
     fun nextTrigger(alarm: Alarm, now: Long = System.currentTimeMillis()): Long? =
         computeNextTrigger(alarm, now)
 
+    /** True when [alarm]'s routine profile is the active one (Phase 3). */
+    fun isProfileActive(alarm: Alarm): Boolean =
+        com.magd.malarm.data.ProfilePolicy.isActive(
+            alarm.profileId, repo.state.value.settings.activeProfileId
+        )
+
     /** Schedules the regular occurrence (idempotent: replaces any previous pending intent). */
     fun schedule(alarm: Alarm) {
         cancelRegular(alarm.id)
-        if (!alarm.enabled) return
+        if (!alarm.enabled || !isProfileActive(alarm)) return
         val triggerAt = computeNextTrigger(alarm, System.currentTimeMillis()) ?: return
         val pi = alarmPendingIntent(alarm.id, snooze = false, alarmUid = alarm.uid)
         scheduleAt(triggerAt, pi)
@@ -66,7 +72,7 @@ class AlarmScheduler(
         val nextEnabled = AlarmDismissPolicy.enabledAfterDismiss(
             latestEnabled = latest.enabled, isRepeating = latest.isRepeating
         )
-        val next = latest.copy(enabled = nextEnabled, skipNext = false)
+        val next = latest.copy(enabled = nextEnabled, skipNext = false, snoozeCount = 0)
         repo.updateAlarm(next)
         if (nextEnabled && next.isRepeating) {
             schedule(next)
@@ -79,14 +85,15 @@ class AlarmScheduler(
     /** Call when the user snoozes. Regular next occurrence of repeating alarms stays scheduled. */
     fun onSnooze(alarm: Alarm, minutes: Int) {
         val latest = repo.getAlarm(alarm.id) ?: alarm
-        scheduleSnooze(latest, minutes)
+        val effective = effectiveSnoozeMinutes(minutes, latest.snoozeCount, latest.snoozeEscalation)
+        scheduleSnooze(latest, effective)
         // Only an alarm the user kept enabled gets its next regular occurrence armed.
         if (latest.isRepeating && latest.enabled) schedule(latest.copy(skipNext = false))
     }
 
     fun rescheduleAll() {
         repo.state.value.alarms.forEach { alarm ->
-            if (alarm.enabled) {
+            if (alarm.enabled && isProfileActive(alarm)) {
                 schedule(alarm)
                 // Review 1.0.3 finding 6: re-arm a still-future snooze across reboot/update.
                 val snooze = snoozeTrigger(alarm)
@@ -180,7 +187,13 @@ class AlarmScheduler(
          */
         fun computeNextTrigger(alarm: Alarm, now: Long): Long? {
             if (!alarm.enabled) return null
-            for (dayOffset in 0..8) {
+            val skipDates: Set<String> = alarm.skipDates
+            val extraDates: Set<String> = alarm.extraDates - skipDates
+            var best: Long? = null
+
+            // Regular occurrences; skip dates are honoured and the scan extends far enough to
+            // find the next valid day after exceptions (Phase 3).
+            for (dayOffset in 0..370) {
                 val cal = Calendar.getInstance().apply {
                     timeInMillis = now
                     set(Calendar.HOUR_OF_DAY, alarm.hour.coerceIn(0, 23))
@@ -190,11 +203,39 @@ class AlarmScheduler(
                     add(Calendar.DAY_OF_YEAR, dayOffset)
                 }
                 if (cal.timeInMillis <= now) continue
-                if (alarm.repeatDays == RepeatDays.NONE) return cal.timeInMillis
+                if (com.magd.malarm.data.TimeUtils.dateKey(cal.timeInMillis) in skipDates) continue
+                if (alarm.repeatDays == RepeatDays.NONE) { best = cal.timeInMillis; break }
                 val bit = RepeatDays.bitForCalendarDay(cal.get(Calendar.DAY_OF_WEEK))
-                if ((alarm.repeatDays and bit) != 0) return cal.timeInMillis
+                if ((alarm.repeatDays and bit) != 0) { best = cal.timeInMillis; break }
             }
-            return null
+
+            // Extra dates ring at the alarm's time even when the repeat mask excludes that day.
+            for (key in extraDates) {
+                val parts = key.split("-")
+                if (parts.size != 3) continue
+                val year = parts[0].toIntOrNull() ?: continue
+                val month = parts[1].toIntOrNull() ?: continue
+                val day = parts[2].toIntOrNull() ?: continue
+                val cal = Calendar.getInstance().apply {
+                    clear()
+                    set(year, month - 1, day)
+                    set(Calendar.HOUR_OF_DAY, alarm.hour.coerceIn(0, 23))
+                    set(Calendar.MINUTE, alarm.minute.coerceIn(0, 59))
+                    set(Calendar.SECOND, 0)
+                    set(Calendar.MILLISECOND, 0)
+                }
+                if (cal.timeInMillis > now && (best == null || cal.timeInMillis < best)) {
+                    best = cal.timeInMillis
+                }
+            }
+            return best
+        }
+
+        /** snooze escalation rule (Phase 3): base × snooze number, capped at 60 min. */
+        fun effectiveSnoozeMinutes(baseMinutes: Int, completedSnoozes: Int, escalate: Boolean): Int {
+            val base = baseMinutes.coerceIn(1, 120)
+            if (!escalate) return base
+            return (base * completedSnoozes.coerceAtLeast(1)).coerceAtMost(60)
         }
     }
 }

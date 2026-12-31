@@ -402,7 +402,7 @@
           </h1>
 
           <p class="text-base sm:text-lg muted max-w-xl leading-relaxed" data-i18n="hero_desc">
-            المنبه الذي لا يكتفي بالرنين، بل يوقظ عقلك وجسمك بلطف عبر <strong class="text-white">14 تحديًا ممتعًا</strong> أو كمنبه عادي بلا تحدٍّ، مع معاينة كاملة قبل الحفظ، وعدّ انداز يوضح موعد الرنين، ودعم الوضع الطولي والعرضي على الهواتف والتابلت، وقوالب جاهزة وويدجت وحاسبة دورات النوم ونظام نقاط وإنجازات.
+            المنبه الذي لا يكتفي بالرنين، بل يوقظ عقلك وجسمك بلطف عبر <strong class="text-white">14 تحديًا ممتعًا</strong> أو كمنبه عادي بلا تحدٍّ، مع ملفات روتين (عمل/دراسة/سفر/رمضان)، واستثناءات تواريخ، وغفوة بحد أقصى وتصاعد اختياري، ومعاينة كاملة قبل الحفظ، وعدّ يوضح موعد الرنين، ودعم الطولي والعرضي، وقوالب وويدجت وحاسبة نوم ونقاط وإنجازات.
           </p>
 
           <div class="flex flex-wrap gap-3 pt-1">
@@ -920,7 +920,7 @@
             </div>
 
             <div class="flex flex-wrap items-center justify-center md:justify-start gap-4 text-[11px] muted pt-1">
-              <span id="gh-version-meta">الإصدار: 1.1.0</span>
+              <span id="gh-version-meta">الإصدار: 1.2.0</span>
               <span id="gh-size-meta"></span>
               <span id="gh-date-meta"></span>
             </div>
@@ -2387,7 +2387,7 @@
       });
       if (!res.ok) throw new Error('No latest release');
       const data = await res.json();
-      const tag = data.tag_name || data.name || '1.1.0';
+      const tag = data.tag_name || data.name || '1.2.0';
       verEl.textContent = `الإصدار: ${tag}`;
       if (data.published_at) {
         dateEl.textContent = 'تاريخ الإصدار: ' + new Date(data.published_at).toLocaleDateString('ar-YE');
@@ -2491,7 +2491,7 @@
     hero_badge: 'The Smart Alarm Built to End Oversleeping',
     hero_t1: 'No more endless snoozing..',
     hero_t2: 'Wake up smarter with MAlarm',
-    hero_desc: 'An alarm that does more than ring—14 fun challenges or a plain alarm with no challenge, full alarm preview, a live "rings in" countdown on every card, portrait & landscape support on phones and tablets, plus a sleep planner and points & achievements.',
+    hero_desc: 'An alarm that does more than ring—14 fun challenges or a plain alarm, routine profiles (Work, Study, Travel, Ramadan), per-date exceptions, advanced snooze limits, full alarm preview, a live countdown on every card, portrait & landscape support, plus a sleep planner and achievements.',
     cta_download: 'Download APK',
     cta_build: 'Set a Demo Alarm',
     cta_try: 'Challenges',

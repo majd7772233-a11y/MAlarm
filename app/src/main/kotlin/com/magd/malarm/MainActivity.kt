@@ -289,7 +289,8 @@ private fun MainContent(app: MAlarmApp, state: AppState) {
             snoozeMinutes = st.defaultSnoozeMinutes,
             snoozeEnabled = true,
             vibrationEnabled = true,
-            enabled = true
+            enabled = true,
+            profileId = st.activeProfileId
         )
         editorIsNew = true
         editorOpen = true
@@ -371,7 +372,8 @@ private fun MainContent(app: MAlarmApp, state: AppState) {
             snoozeMinutes = st.defaultSnoozeMinutes,
             snoozeEnabled = true,
             vibrationEnabled = true,
-            enabled = true
+            enabled = true,
+            profileId = st.activeProfileId
         )
         val saved = app.repository.saveAlarm(alarm)
         app.scheduler.schedule(saved)
@@ -436,9 +438,20 @@ private fun MainContent(app: MAlarmApp, state: AppState) {
                         MainTab.SETTINGS -> SettingsScreen(
                             state = state,
                             onUpdateSettings = { settings ->
+                                val previousProfile = app.repository.state.value.settings.activeProfileId
                                 app.repository.updateSettings(settings)
+                                // Phase 3: switching the active routine profile re-arms only its alarms.
+                                if (settings.activeProfileId != previousProfile) {
+                                    app.scheduler.rescheduleAll()
+                                }
                                 // Widget mirrors app settings (finding A5): language, theme and
                                 // 12/24h changes must show on the widget immediately.
+                                com.magd.malarm.widget.NextAlarmWidget.updateAll(context)
+                            },
+                            onAddProfile = { name -> app.repository.addProfile(name) },
+                            onDeleteProfile = { id ->
+                                app.repository.deleteProfile(id)
+                                app.scheduler.rescheduleAll()
                                 com.magd.malarm.widget.NextAlarmWidget.updateAll(context)
                             },
                             onClearStats = { app.repository.clearStatistics() },
@@ -507,7 +520,8 @@ private fun MainContent(app: MAlarmApp, state: AppState) {
                                     onClose = { closeEditor() },
                                     onSave = { saveDraft(it) },
                                     onDelete = if (!editorIsNew) ({ deleteAlarm(draft.id) }) else null,
-                                    onDuplicate = if (!editorIsNew) ({ duplicateDraft(draft) }) else null
+                                    onDuplicate = if (!editorIsNew) ({ duplicateDraft(draft) }) else null,
+                                    profiles = state.profiles
                                 )
                             }
                         }

@@ -17,8 +17,8 @@ package com.magd.malarm.data
  */
 object StoreSchema {
 
-    /** Current on-disk model version. v2 adds the stable alarm uid. */
-    const val CURRENT_SCHEMA = 2
+    /** Current on-disk model version. v2 adds the stable alarm uid; v3 adds routine profiles. */
+    const val CURRENT_SCHEMA = 3
 
     /** Schema 0 = pre-versioning legacy documents (no stamp). */
     const val LEGACY_SCHEMA = 0
@@ -28,7 +28,13 @@ object StoreSchema {
      * Unknown/newer versions are returned untouched (tolerant reader: a newer build's data
      * is never downgraded or wiped by this build).
      */
-    fun migrate(fromVersion: Int, alarms: List<Alarm>, settings: AppSettings, progress: ProgressData): AppState {
+    fun migrate(
+        fromVersion: Int,
+        alarms: List<Alarm>,
+        settings: AppSettings,
+        progress: ProgressData,
+        profiles: List<RoutineProfile> = emptyList()
+    ): AppState {
         var a = alarms
         var s = settings
         var p = progress
@@ -46,6 +52,11 @@ object StoreSchema {
                     // v1 -> v2: assign stable never-reused alarm uids.
                     a = normaliseAlarms(a)
                 }
+                2 -> {
+                    // v2 -> v3: routine profiles (existing alarms fall back to the default profile).
+                    a = normaliseAlarms(a)
+                    s = normaliseSettings(s)
+                }
                 else -> {
                     // Future step placeholder: normalise defensively rather than fail.
                     a = normaliseAlarms(a)
@@ -55,7 +66,50 @@ object StoreSchema {
             }
             version++
         }
-        return AppState(alarms = a, settings = s, progress = p)
+        val safeProfiles = normaliseProfiles(profiles)
+        val safeActive = s.activeProfileId.takeIf { id -> safeProfiles.any { it.id == id } }
+            ?: RoutineProfile.DEFAULT_ID
+        val profileIds = safeProfiles.map { it.id }.toSet()
+        val sanitizedAlarms = a.map { alarm ->
+            val pid = (alarm.profileId as String?)
+            if (pid.isNullOrBlank() || pid in profileIds) alarm else alarm.copy(profileId = "")
+        }
+        return AppState(
+            alarms = sanitizedAlarms,
+            settings = s.copy(activeProfileId = safeActive),
+            progress = p,
+            profiles = safeProfiles
+        )
+    }
+
+    /** Guarantees the default profile exists first and that ids/names are usable and unique. */
+    fun normaliseProfiles(raw: List<RoutineProfile>): List<RoutineProfile> {
+        val used = mutableSetOf<String>()
+        val cleaned = raw.mapNotNull { p ->
+            val rawId: String? = p.id
+            val rawName: String? = p.name
+            val id = rawId?.takeIf { it.isNotBlank() && it !in used }
+                ?: java.util.UUID.randomUUID().toString()
+            used += id
+            RoutineProfile(
+                id = id,
+                name = rawName?.trim()?.takeIf { it.isNotEmpty() }?.take(30)
+                    ?: if (id == RoutineProfile.DEFAULT_ID) "عام" else "ملف روتين",
+                createdAt = if (p.createdAt > 0L) p.createdAt else 0L
+            )
+        }.take(50).toMutableList()
+        if (cleaned.none { it.id == RoutineProfile.DEFAULT_ID }) {
+            cleaned.add(0, RoutineProfile(id = RoutineProfile.DEFAULT_ID, name = "عام", createdAt = 0L))
+        }
+        return cleaned
+    }
+
+    private fun validDateKeys(raw: Set<String>?): Set<String> {
+        if (raw == null) return emptySet()
+        val pattern = Regex("""^\d{4}-\d{2}-\d{2}$""")
+        return raw.filter { key ->
+            pattern.matches(key) && key.substring(5, 7).toInt() in 1..12 && key.substring(8, 10).toInt() in 1..31
+        }.take(366).toSet()
     }
 
     /**
@@ -99,7 +153,13 @@ object StoreSchema {
                 enabled = a.enabled,
                 skipNext = a.skipNext,
                 category = a.category ?: AlarmCategory.GENERAL,
-                createdAt = if (a.createdAt > 0L) a.createdAt else 0L
+                createdAt = if (a.createdAt > 0L) a.createdAt else 0L,
+                profileId = (a.profileId as String?)?.trim().orEmpty(),
+                skipDates = validDateKeys(a.skipDates as Set<String>?),
+                extraDates = validDateKeys(a.extraDates as Set<String>?) - validDateKeys(a.skipDates as Set<String>?),
+                maxSnoozes = a.maxSnoozes.coerceIn(0, 20),
+                snoozeEscalation = a.snoozeEscalation,
+                snoozeCount = a.snoozeCount.coerceIn(0, 20)
             )
         }
     }
@@ -115,7 +175,9 @@ object StoreSchema {
             defaultChallenge = raw.defaultChallenge ?: ChallengeType.MATH,
             defaultDifficulty = raw.defaultDifficulty ?: ChallengeDifficulty.NORMAL,
             defaultSnoozeMinutes = if (raw.defaultSnoozeMinutes in 1..60) raw.defaultSnoozeMinutes else 5,
-            fontSizeSp = if (raw.fontSizeSp in 8..24) raw.fontSizeSp else 12
+            fontSizeSp = if (raw.fontSizeSp in 8..24) raw.fontSizeSp else 12,
+            activeProfileId = (raw.activeProfileId as String?)?.takeIf { it.isNotBlank() }
+                ?: RoutineProfile.DEFAULT_ID
         )
     }
 
@@ -143,7 +205,8 @@ data class BackupEnvelope(
     val alarms: List<Alarm> = emptyList(),
     val settings: AppSettings? = null,
     val progress: ProgressData? = null,
-    val history: List<AlarmEvent> = emptyList()
+    val history: List<AlarmEvent> = emptyList(),
+    val profiles: List<RoutineProfile> = emptyList()
 )
 
 /** Pure encode/decode for [BackupEnvelope]; validation failures are reported, never thrown. */
@@ -164,7 +227,8 @@ object BackupCodec {
                 alarms = state.alarms,
                 settings = state.settings,
                 progress = state.progress,
-                history = history
+                history = history,
+                profiles = state.profiles
             )
         )
 
@@ -181,7 +245,8 @@ object BackupCodec {
             fromVersion = envelope.schemaVersion.coerceAtLeast(StoreSchema.LEGACY_SCHEMA),
             alarms = alarms,
             settings = envelope.settings ?: AppSettings(),
-            progress = envelope.progress ?: ProgressData()
+            progress = envelope.progress ?: ProgressData(),
+            profiles = envelope.profiles ?: emptyList()
         )
         // An export written by 1.0.x has schemaVersion 1 (or a 2-stamp with no uid field);
         // normalise after migration so every imported alarm owns a stable, unique uid.
