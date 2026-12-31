@@ -4,6 +4,22 @@ All notable changes to MAlarm are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2026-12-31
+
+### Added
+- Follows the Android system font scale by default (new installs), with an in-app switch to the
+  custom font-size slider; primary controls now use ≥48dp touch targets.
+- Instrumented tests (`app/src/androidTest`): home rendering, rotation survival, corrupt-import
+  rejection, widget/policy API safety — verified on a real device (API 29).
+- GitHub Actions: Android CI (unit tests + lint + debug build on every push/PR) and a tag-triggered
+  signed-release workflow that refuses to build without signing secrets.
+
+### Changed
+- Compiled against SDK 36 (build-tools 36); `targetSdk` stays 35 pending the Android 16 behaviour pass.
+- Battery-optimization row now opens the system settings list instead of the direct exemption
+  request, the permission is no longer declared, and a Do Not Disturb policy-access row explains
+  that DND bypass depends on the user's system grant.
+
 ## [1.0.4] - 2026-12-31
 
 ### Fixed
@@ -106,6 +122,7 @@ First public release.
 - Official site in `site/`, deployed to GitHub Pages by GitHub Actions
 - Unit test suite (107 tests)
 
+[1.1.0]: https://github.com/majd7772233-a11y/MAlarm/releases/tag/v1.1.0
 [1.0.4]: https://github.com/majd7772233-a11y/MAlarm/releases/tag/v1.0.4
 [1.0.3]: https://github.com/majd7772233-a11y/MAlarm/releases/tag/v1.0.3
 [1.0.2]: https://github.com/majd7772233-a11y/MAlarm/releases/tag/v1.0.2

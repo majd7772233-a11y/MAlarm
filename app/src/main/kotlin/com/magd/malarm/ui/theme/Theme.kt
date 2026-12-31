@@ -155,8 +155,13 @@ fun MAlarmTheme(
     val palette = if (dark) DarkPalette else LightPalette
     val arabic = settings.language == AppLanguage.AR
     val strings = Strings(arabic)
-    // Font size setting is clamped and divided by the 12 sp baseline.
-    val scale = settings.fontSizeSp.coerceIn(10, 24) / 12f
+    // Phase 2 (finding 11): follow the system font scale by default; the app slider is an
+    // explicit opt-out. Density is force-set to 1f below because typography/fsp apply [scale].
+    val scale = com.magd.malarm.data.FontScalePolicy.effectiveScale(
+        followSystem = settings.followSystemFontScale,
+        systemFontScale = LocalDensity.current.fontScale,
+        appFontSizeSp = settings.fontSizeSp
+    )
     val colorScheme = if (dark) {
         darkColorScheme(
             primary = palette.accent,

@@ -278,6 +278,10 @@ class Strings(val arabic: Boolean) {
     val themeSystem = t("النظام", "System")
     val fontSizeTitle = t("حجم خط التطبيق", "App font size")
     val fontSizeDesc = t("مستقل عن حجم خط النظام لتجنب تشويه الواجهة", "Independent from system font size to keep layouts clean")
+    val followSystemFontTitle = t("اتباع حجم خط النظام", "Follow system font size")
+    val followSystemFontDesc = t("الافتراضي: يستخدم تكبير خط أندرويد الذي اخترته. أوقفه لتخصيص حجم الخط داخل التطبيق فقط", "Default: uses your Android font scale. Turn off to use only the in-app slider below")
+    val permDndTitle = t("وصول سياسة عدم الإزعاج", "Do Not Disturb policy access")
+    val permDndDesc = t("يسمح بتجاوز وضع عدم الإزعاج وفق سياسة النظام؛ لا يعمل بدونه", "Lets alarms bypass DND per system policy; without it, DND rules apply")
     val fontSizePreview = t("بهذا الحجم تقرأ نصوص التطبيق", "App text is rendered at this size")
     fun fontSizeValue(n: Int) = "$n"
     val timeFormatTitle = t("صيغة الوقت", "Time format")

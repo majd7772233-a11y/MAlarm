@@ -71,6 +71,8 @@ data class AppSettings(
     val defaultDifficulty: ChallengeDifficulty? = ChallengeDifficulty.NORMAL,
     val defaultSnoozeMinutes: Int = 5,
     val fontSizeSp: Int = 12,
+    /** Phase 2 (finding 11): follow the Android system font scale unless the user opts into the app slider. */
+    val followSystemFontScale: Boolean = true,
     val use24Hour: Boolean = false
 ) {
     /** Defaults that survive a stored value the current build no longer recognises. */
@@ -113,6 +115,20 @@ data class SuccessResult(
     val unlockedIds: List<String>,
     val totalPoints: Int
 )
+
+/** Pure effective font-scale rule (review phase 2, finding 11). */
+object FontScalePolicy {
+    /**
+     * Following the system uses Android's font scale as-is; the custom mode uses the app slider
+     * relative to the 12sp baseline. Both are clamped to a sane range so layouts stay usable.
+     */
+    fun effectiveScale(followSystem: Boolean, systemFontScale: Float, appFontSizeSp: Int): Float =
+        if (followSystem) {
+            systemFontScale.coerceIn(0.85f, 1.6f)
+        } else {
+            (appFontSizeSp.coerceIn(10, 24) / 12f).coerceIn(0.85f, 2f)
+        }
+}
 
 object TimeUtils {
     // ThreadLocal.withInitial is API 26+, so override initialValue() to support Android 6+.

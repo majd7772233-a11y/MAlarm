@@ -558,7 +558,7 @@ private fun AlarmCard(
                     onClick = { menuOpen = true },
                     background = Color.Transparent,
                     tint = p.textMuted,
-                    size = 40.dp
+                    size = 48.dp
                 )
                 DropdownMenu(
                     expanded = menuOpen,

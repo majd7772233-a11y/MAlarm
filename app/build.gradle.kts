@@ -20,14 +20,18 @@ val SIGNING_TASK_RE = Regex("""^(assemble|bundle|package|install|sign).*Release"
 
 android {
     namespace = "com.magd.malarm"
-    compileSdk = 35
+    // Phase 2: compile against SDK 36 (installed locally); targetSdk stays 35 until the
+    // Android 16 behaviour pass is verified on devices.
+    compileSdk = 36
+    buildToolsVersion = "36.0.0"
 
     defaultConfig {
         applicationId = "com.magd.malarm"
         minSdk = 23
         targetSdk = 35
-        versionCode = 5
-        versionName = "1.0.4"
+        versionCode = 6
+        versionName = "1.1.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
     }
 
@@ -136,4 +140,10 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-tooling")
 
     testImplementation("junit:junit:4.13.2")
+
+    // Phase 2: instrumented smoke tests (device/emulator only, run via connectedAndroidTest).
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
 }

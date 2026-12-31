@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.DoNotDisturbOn
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.NotificationsActive
@@ -92,6 +93,7 @@ import com.magd.malarm.data.AppState
 import com.magd.malarm.data.ChallengeDifficulty
 import com.magd.malarm.data.ChallengeType
 import com.magd.malarm.data.ThemeMode
+import com.magd.malarm.ui.AppSwitch
 import com.magd.malarm.ui.animateEntrance
 import com.magd.malarm.ui.DeveloperInfo
 import com.magd.malarm.ui.GlassCard
@@ -172,6 +174,10 @@ fun SettingsScreen(
     val batteryIgnored = remember(refresh) {
         (context.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isIgnoringBatteryOptimizations(context.packageName) ?: true
     }
+    val dndPolicyGranted = remember(refresh) {
+        (context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager)
+            ?.isNotificationPolicyAccessGranted ?: false
+    }
 
     var showClearConfirm by remember { mutableStateOf(false) }
     var pendingImportJson by remember { mutableStateOf<String?>(null) }
@@ -247,6 +253,19 @@ fun SettingsScreen(
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
+                    Text(text = s.followSystemFontTitle, style = MaterialTheme.typography.titleSmall, color = p.text)
+                    Spacer(Modifier.height(2.dp))
+                    Text(text = s.followSystemFontDesc, style = MaterialTheme.typography.bodySmall, color = p.textMuted)
+                }
+                Spacer(Modifier.width(8.dp))
+                AppSwitch(
+                    checked = settings.followSystemFontScale,
+                    onCheckedChange = { onUpdateSettings(settings.copy(followSystemFontScale = it)) }
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
                     Text(text = s.fontSizeTitle, style = MaterialTheme.typography.titleSmall, color = p.text)
                     Spacer(Modifier.height(2.dp))
                     Text(text = s.fontSizeDesc, style = MaterialTheme.typography.bodySmall, color = p.textMuted)
@@ -268,8 +287,8 @@ fun SettingsScreen(
                     icon = Icons.Filled.Remove,
                     contentDescription = "A-",
                     onClick = { onUpdateSettings(settings.copy(fontSizeSp = (settings.fontSizeSp - 1).coerceIn(10, 24))) },
-                    enabled = settings.fontSizeSp > 10,
-                    size = 40.dp
+                    enabled = !settings.followSystemFontScale && settings.fontSizeSp > 10,
+                    size = 48.dp
                 )
                 Slider(
                     value = settings.fontSizeSp.toFloat(),
@@ -277,6 +296,7 @@ fun SettingsScreen(
                     valueRange = 10f..24f,
                     steps = 13,
                     modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
+                    enabled = !settings.followSystemFontScale,
                     colors = SliderDefaults.colors(
                         thumbColor = p.accent,
                         activeTrackColor = p.accent,
@@ -289,8 +309,8 @@ fun SettingsScreen(
                     icon = Icons.Filled.Add,
                     contentDescription = "A+",
                     onClick = { onUpdateSettings(settings.copy(fontSizeSp = (settings.fontSizeSp + 1).coerceIn(10, 24))) },
-                    enabled = settings.fontSizeSp < 24,
-                    size = 40.dp
+                    enabled = !settings.followSystemFontScale && settings.fontSizeSp < 24,
+                    size = 48.dp
                 )
             }
             Spacer(Modifier.height(6.dp))
@@ -434,12 +454,25 @@ fun SettingsScreen(
                 grantedLabel = s.permGranted,
                 actionLabel = s.permOpen,
                 onAction = {
-                    val request = Intent(
-                        Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                        Uri.parse("package:${context.packageName}")
-                    )
+                    // Phase 2 (finding, Play policy): open the system battery settings list
+                    // instead of firing the direct exemption request dialog from the app.
                     val fallback = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
-                    startSafely(request, fallback)
+                    startSafely(fallback, appDetailsIntent)
+                }
+            )
+            SettingsDivider()
+            PermissionRow(
+                icon = Icons.Filled.DoNotDisturbOn,
+                title = s.permDndTitle,
+                description = s.permDndDesc,
+                granted = dndPolicyGranted,
+                grantedLabel = s.permGranted,
+                actionLabel = s.permOpen,
+                onAction = {
+                    // Bypassing DND only works when the user grants policy access in system
+                    // settings; the channel flag alone never guarantees it (finding 12).
+                    val intent = Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
+                    startSafely(intent, appDetailsIntent)
                 }
             )
         }

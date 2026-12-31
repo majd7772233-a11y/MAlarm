@@ -8,7 +8,7 @@ Thanks for your interest in contributing! MAlarm is a Kotlin + Jetpack Compose A
 Requirements:
 
 - JDK 21
-- Android SDK Platform 35 + Build-Tools
+- Android SDK Platform 36 + Build-Tools 36 (compileSdk 36; targetSdk stays 35)
 - Gradle 8.14 (via the wrapper — no separate install needed)
 
 ```powershell
@@ -21,6 +21,11 @@ $env:JAVA_HOME = 'C:\Program Files\Java\jdk-21.0.11'   # adjust to your JDK 21 p
 Release builds require a personal keystore configured through
 `../Resource/Key Store/signing.properties` (outside the repo). Without it, release builds
 fail fast by design — debug builds and tests always work.
+
+CI (`.github/workflows/android-ci.yml`) runs unit tests, lint and a debug build on every push/PR.
+Signed releases run only on version tags via `release-android.yml`, which needs the
+`MALARM_SIGNING_PROPERTIES_B64` and `MALARM_KEYSTORE_B64` repository secrets and refuses to
+build without them. Instrumented tests live in `app/src/androidTest` (`connectedDebugAndroidTest`).
 
 ## Guidelines
 

@@ -67,6 +67,17 @@ class ReviewPhase1Test {
     }
 
     @Test
+    fun fontScaleFollowsSystemByDefaultAndClampsCustomMode() {
+        // Finding 11: system scale is honoured (clamped), app slider is relative to 12sp.
+        assertEquals(1.0f, com.magd.malarm.data.FontScalePolicy.effectiveScale(true, 1.0f, 24), 0.0001f)
+        assertEquals(1.3f, com.magd.malarm.data.FontScalePolicy.effectiveScale(true, 1.3f, 12), 0.0001f)
+        assertEquals(1.6f, com.magd.malarm.data.FontScalePolicy.effectiveScale(true, 2.5f, 12), 0.0001f)
+        assertEquals(1.0f, com.magd.malarm.data.FontScalePolicy.effectiveScale(false, 1.5f, 12), 0.0001f)
+        assertEquals(1.5f, com.magd.malarm.data.FontScalePolicy.effectiveScale(false, 1.0f, 18), 0.0001f)
+        assertEquals(2f, com.magd.malarm.data.FontScalePolicy.effectiveScale(false, 1.0f, 24), 0.0001f)
+    }
+
+    @Test
     fun corruptImportProducesSafeStateOrCleanFailure() {
         val gson = Gson()
         val json = """{"app":"MAlarm","schemaVersion":2,"exportedAt":1,"alarms":[{"id":1,"hour":7,"minute":0}],"settings":{"themeMode":null},"progress":null,"history":[{"type":"FIRED","alarmId":0,"label":"x","at":0},{"type":"SOLVED","alarmId":1,"label":"ok","at":5}]}"""

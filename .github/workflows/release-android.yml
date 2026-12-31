@@ -1,0 +1,55 @@
+name: Android Release
+
+# Signed release builds run only on version tags and REQUIRE repository secrets:
+#   MALARM_SIGNING_PROPERTIES_B64  (base64 of signing.properties)
+#   MALARM_KEYSTORE_B64            (base64 of the keystore file named by storeFile inside it)
+# Without them the job fails loudly instead of ever producing a debug-signed APK.
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+
+      - name: Require signing secrets
+        env:
+          MALARM_SIGNING_PROPERTIES_B64: ${{ secrets.MALARM_SIGNING_PROPERTIES_B64 }}
+          MALARM_KEYSTORE_B64: ${{ secrets.MALARM_KEYSTORE_B64 }}
+        run: |
+          if [ -z "$MALARM_SIGNING_PROPERTIES_B64" ] || [ -z "$MALARM_KEYSTORE_B64" ]; then
+            echo "::error::Missing MALARM_SIGNING_PROPERTIES_B64 / MALARM_KEYSTORE_B64 secrets. Refusing to build an unsigned or debug-signed release."
+            exit 1
+          fi
+
+      - name: Restore personal signing config (outside the repo)
+        env:
+          MALARM_SIGNING_PROPERTIES_B64: ${{ secrets.MALARM_SIGNING_PROPERTIES_B64 }}
+          MALARM_KEYSTORE_B64: ${{ secrets.MALARM_KEYSTORE_B64 }}
+        run: |
+          mkdir -p "../Resource/Key Store"
+          printf '%s' "$MALARM_SIGNING_PROPERTIES_B64" | base64 -d > "../Resource/Key Store/signing.properties"
+          printf '%s' "$MALARM_KEYSTORE_B64" | base64 -d > "../Resource/Key Store/malarm-release.jks"
+          chmod +x gradlew
+
+      - name: Tests, lint and signed release build
+        run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleRelease
+
+      - name: Publish GitHub release with the signed APK
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release create "$GITHUB_REF_NAME" app/build/outputs/apk/release/app-release.apk --title "MAlarm $GITHUB_REF_NAME" --generate-notes
